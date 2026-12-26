@@ -107,7 +107,7 @@ def main():
         portable_audio_tests();return
     if fcntl is None:
         raise ValueError('Use the existing Linux workspace for builds; --portable-audio-test runs Windows fixtures only')
-    if args.apk:args.pro_plugin=True
+    if args.apk and not os.environ.get('E5_SIP_MU300_ONLY'):args.pro_plugin=True
     if args.apk and not args.mu300_dsp.is_file():
         parser.error('Missing MU300 DSP input; select the donor image with --mu300-dsp')
     if not 1<=args.fuzz_seconds<=120:parser.error('fuzz-seconds must be between 1 and 120')
@@ -297,6 +297,8 @@ def main():
                     candidate=module['package'](result,ROOT/'out/diagnostics'/(task+'-mu300-audio'))
                     files.update(runpy.run_path(str(ROOT/'tools/mu300_payload.py'))['payload'](candidate,args.mu300_dsp))
                     manifest['features']+=['mu300-existing-modem-owner','mu300-donor-dsp-and-audio-modules','mu300-live-pcm-capability-detection']
+                    if isinstance(manifest['runtime_dependencies'], list):
+                        manifest['runtime_dependencies']={'e5': manifest['runtime_dependencies']}
                     manifest['runtime_dependencies']['mu300']=['existing mu300.modem and SMS owners','python3-light','actual reserved audio RAM when loading the bundled DSP']
                     manifest['mu300_audio_startup']={'owner':'plugin','bundle':'/usr/lib/e5-sip/mu300-audio',
                         'adopt_existing_audio':True,'version_or_model_allowlist':False,'automatic_partition_writes':False,

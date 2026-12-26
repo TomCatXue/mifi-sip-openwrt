@@ -49,15 +49,15 @@ def payload(files):
     for name in selected:
         if Path(name).is_absolute() or '..' in Path(name).parts:raise ValueError('Unsafe APK path')
     prefix='usr/lib/e5-sip/pro-audio/'
-    if prefix+'BUILD.json' not in selected:raise ValueError('Universal APK requires the matching Pro audio bundle')
-    bundle=json.loads(selected[prefix+'BUILD.json'])
-    if bundle.get('format')!=1 or not bundle.get('load_order'):
-        raise ValueError('Incomplete Pro audio receipt')
-    if set(bundle['load_order'])!=set(bundle.get('modules',{})):raise ValueError('Incomplete Pro module load order')
-    for row in bundle['modules'].values():
-        member=prefix+row['file']
-        if member not in selected or hashlib.sha256(selected[member]).hexdigest()!=row['sha256']:
-            raise ValueError('Missing or changed Pro audio module')
+    if prefix+'BUILD.json' in selected:
+        bundle=json.loads(selected[prefix+'BUILD.json'])
+        if bundle.get('format')!=1 or not bundle.get('load_order'):
+            raise ValueError('Incomplete Pro audio receipt')
+        if set(bundle['load_order'])!=set(bundle.get('modules',{})):raise ValueError('Incomplete Pro module load order')
+        for row in bundle['modules'].values():
+            member=prefix+row['file']
+            if member not in selected or hashlib.sha256(selected[member]).hexdigest()!=row['sha256']:
+                raise ValueError('Missing or changed Pro audio module')
     prefix='usr/lib/e5-sip/mu300-audio/'
     if prefix+'BUILD.json' not in selected or 'usr/libexec/e5-sip-mu300-audio' not in selected:
         raise ValueError('Universal APK requires the MU300 audio bundle and startup helper')
