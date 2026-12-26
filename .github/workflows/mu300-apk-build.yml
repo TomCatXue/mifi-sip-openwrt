@@ -73,6 +73,11 @@ jobs:
         run: |
           python3 tools/build.py --apk --mu300-module-profile 6.18 --mu300-dsp build-inputs/agdsp.bin
 
+      - name: Show build log on failure
+        if: failure()
+        run: |
+          for f in out/build-logs/*/command.log; do echo "===== $f ====="; tail -n 120 "$f"; done
+
       - name: Locate output
         id: out
         run: |

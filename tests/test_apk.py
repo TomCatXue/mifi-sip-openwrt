@@ -40,6 +40,7 @@ class APK(unittest.TestCase):
         f=self.files();f['etc/e5-sip/config.json']=b'secret'
         with self.assertRaises(ValueError):MODULE['payload'](f)
 
+    @unittest.skipIf(os.environ.get('E5_SIP_MU300_ONLY') == '1', 'MU300-only build omits the Pro audio bundle')
     def test_universal_package_rejects_missing_or_changed_pro_bundle(self):
         for change in ('no-manifest','missing-module','changed-module','missing-order'):
             f=self.files()
