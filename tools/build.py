@@ -108,6 +108,12 @@ def main():
     if fcntl is None:
         raise ValueError('Use the existing Linux workspace for builds; --portable-audio-test runs Windows fixtures only')
     if args.apk and not os.environ.get('E5_SIP_MU300_ONLY'):args.pro_plugin=True
+    if args.apk and os.environ.get('E5_SIP_MU300_ONLY'):
+        _src=ROOT/'mu300-linux/upstream/out-6.18.54'
+        _dst=WORK/'kernels/mu300-6.18.54'
+        _dst.mkdir(parents=True,exist_ok=True)
+        if not (_dst/'Image').is_file(): shutil.copy2(_src/'Image', _dst/'Image')
+        if not (_dst/'modules').is_dir() and (_src/'modules').is_dir(): shutil.copytree(_src/'modules', _dst/'modules')
     if args.apk and not args.mu300_dsp.is_file():
         parser.error('Missing MU300 DSP input; select the donor image with --mu300-dsp')
     if not 1<=args.fuzz_seconds<=120:parser.error('fuzz-seconds must be between 1 and 120')
@@ -319,6 +325,7 @@ def main():
                     for name,data in files.items():
                         if tar.extractfile(name).read()!=data:raise ValueError('Archive validation failed: '+name)
                 if args.apk:
+                    if os.environ.get('E5_SIP_MU300_ONLY'):command(['docker','pull',args.apk_builder_image])
                     runpy.run_path(str(ROOT/'tools/package_apk.py'))['build'](
                         files,destination,command,sdk_volume=args.apk_sdk_volume,builder_image=args.apk_builder_image)
                 if source_inputs()!=before:raise ValueError('Sources changed while building')
