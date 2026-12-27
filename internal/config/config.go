@@ -40,12 +40,6 @@ func Default() Config {
 var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$`)
 var realmPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,63}$`)
 
-// tailscaleIPv4 reports whether ip is in the Tailscale CGNAT range 100.64.0.0/10.
-func tailscaleIPv4(ip net.IP) bool {
-	ip4 := ip.To4()
-	return ip4 != nil && ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127
-}
-
 func (c Config) Validate() error {
 	if c.Version != 1 {
 		return errors.New("unsupported_config_version")
@@ -55,7 +49,7 @@ func (c Config) Validate() error {
 		return errors.New("invalid_listen_address")
 	}
 	ip := net.ParseIP(host)
-	if ip == nil || ip.To4() == nil || ip.IsUnspecified() || !(ip.IsPrivate() || ip.IsLoopback() || tailscaleIPv4(ip)) {
+	if ip == nil || ip.To4() == nil || ip.IsUnspecified() || !(ip.IsPrivate() || ip.IsLoopback()) {
 		return errors.New("listen_must_be_a_lan_ipv4_address")
 	}
 	var n int
@@ -64,7 +58,7 @@ func (c Config) Validate() error {
 	}
 	if c.AdvertiseIP != "" {
 		a := net.ParseIP(c.AdvertiseIP)
-		if a == nil || a.To4() == nil || a.IsUnspecified() || !(a.IsPrivate() || a.IsLoopback() || tailscaleIPv4(a)) {
+		if a == nil || a.To4() == nil || a.IsUnspecified() || !(a.IsPrivate() || a.IsLoopback()) {
 			return errors.New("invalid_advertise_address")
 		}
 	}
