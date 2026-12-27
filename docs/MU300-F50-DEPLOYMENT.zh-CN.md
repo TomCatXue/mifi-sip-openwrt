@@ -19,15 +19,15 @@
 
 ## 2. 产物
 
-- `e5-sip-gateway-0.4.0-r27.apk`（aarch64_generic，15,530,412 B）
-  - SHA-256：`4155b976a81913624124a8584e292278a7ee565b4344211040f998bb5ff0f065`
-  - Release：`mu300-apk-r27`（本仓库 Releases）
+- `e5-sip-gateway-0.4.0-r26.apk`（aarch64_generic，15,530,436 B）
+  - SHA-256：`c54ed9c86d22f42c87886a45a7b46bf989f7ac16d797d46ca772fe5e46738ac5`
+  - Release：`mu300-apk-r26`（本仓库 Releases）
 - MU300 音频包：29 个模块，`kernel_release=6.18.54`，外部依赖 `sipc_core`；DSP `agdsp.bin` 6 MiB
   - `agdsp.bin` SHA-256：`378ceea78dbf013e10625e71efd6fab487d727e371884ae8daf078da2828b937`（来源：设备 `l_agdsp_a` 分区镜像，与上游文档固定值一致）
 
 ## 3. 构建（GitHub Actions，MU300-only）
 
-分支 `mu300-apk-build`，workflow `.github/workflows/mu300-apk-build.yml`，runner `ubuntu-24.04-arm`；成功 run `52041839084`。
+分支 `mu300-apk-build`，workflow `.github/workflows/mu300-apk-build.yml`，runner `ubuntu-24.04-arm`；成功 run `52037189369`。
 
 1. checkout 本仓库 + `kanoqwq/mu300-linux`（取 `upstream/` 内核构建脚本）
 2. `docker build -t mu300-mainline-build mu300-linux/upstream`
@@ -43,14 +43,12 @@
 | `tools/build.py` | `E5_SIP_MU300_ONLY=1` 时不构建 Pro 音频 bundle；补 kernel artifact（Image/modules）复制；`docker pull ubuntu:26.04` |
 | `tools/package_apk.py` | 无 `usr/lib/e5-sip/pro-audio/BUILD.json` 时不强制 Pro bundle 校验 |
 | `tests/test_apk.py` | `E5_SIP_MU300_ONLY=1` 时跳过 Pro bundle 校验用例 |
-| `internal/config/config.go` | listen/advertise 允许 Tailscale CGNAT `100.64.0.0/10`（r27）；`0.0.0.0` 与公网地址仍拒绝 |
-| `openwrt/Makefile` | `PKG_RELEASE` 26 → 27 |
 | `build-inputs/agdsp.bin` | 打包用 DSP 镜像（6 MiB） |
 
 ## 4. 安装与配置
 
 ```sh
-apk add --allow-untrusted /tmp/e5-sip-gateway-0.4.0-r27.apk
+apk add --allow-untrusted /tmp/e5-sip-gateway-0.4.0-r26.apk
 ```
 
 `/etc/e5-sip/config.json`（`/etc/e5-sip/` 权限 0700）：`enabled=true`、`listen=192.168.77.1:5060`、`advertise_ip=""`、`realm=e5.local`。
@@ -87,7 +85,7 @@ apk add --allow-untrusted /tmp/e5-sip-gateway-0.4.0-r27.apk
 2. **构建 #2 失败**：`ValueError: Existing modem dependency does not match selected kernel: sipc_core` —— artifact 目录缺 `modules/`（`sipc-core.ko` 等）→ build.py 补复制 `modules`。
 3. **GitHub 鉴权**：重新登录后的 token 无 `workflow` scope，推 `.github/workflows/` 被拒 → 修复写进 `tools/build.py`（非 workflow 文件）；要改 workflow 需 `gh auth refresh -h github.com -s workflow`。
 4. **Loon 子网路由不通**：`tailscale0` 抓包（AF_PACKET）证明手机包未到 F50（PC 走 Tailscale 的包能抓到）；最终定位为 Loon 配置 `skip-proxy`/`bypass-tun` 含 `192.168.0.0/16` 且缺 `IP-CIDR` 规则。
-5. **Tailscale IP 不能直接 listen**：`config.go` 校验只允许 RFC1918；r27 放开了 `100.64.0.0/10`（最终仍用 `192.168.77.1:5060` + 子网路由）。
+5. **Tailscale IP 不能直接 listen**：`config.go` 校验只允许 RFC1918；曾试过放开 `100.64.0.0/10` 并出 r27，最终未采用（仍用 `192.168.77.1:5060` + 子网路由），已回退到 r26。
 6. **DSP 来源**：原 `dikeckaan/mu300-audio-firmware` 已 404；本次用设备 `l_agdsp_a` 分区镜像（SHA-256 与文档固定值一致）。
 
 ## 7. 使用
