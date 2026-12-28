@@ -131,9 +131,9 @@ def main():
     # no kernel, SDK, rootfs or installer staging is shared with firmware jobs.
     with (locks/'e5-sip-gateway.lock').open('a+') as lock,(logs/'command.log').open('wb') as log:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        def command(argv,env=None):
+        def command(argv,env=None,cwd=None):
             log.write(('RUN '+str(argv)+'\n').encode());log.flush()
-            subprocess.run(argv,cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,check=True)
+            subprocess.run(argv,cwd=cwd or ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,check=True)
         try:
             check_frontend()
             before=source_inputs()
