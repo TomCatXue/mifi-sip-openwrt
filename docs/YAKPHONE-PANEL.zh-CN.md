@@ -161,5 +161,8 @@ GitHub Actions Run `52337843427` 构建 r32 成功，Release 为
 与 GitHub Release API digest 一致。F50 已由 r31 升级至 r32，升级前后
 `/etc/e5-sip/config.json`、`/etc/e5-sip/push.json`、
 `/etc/yakphone-push/config.yml` 与 `/etc/yakphone-push/server.yml` 的 SHA-256
-全部保持不变；网关、音频、语音和 YakPhone Push `/healthz` 均正常。真实短信
-恢复通知及只通知一次的最终用户侧复验待下一条短信确认。
+全部保持不变；网关、音频、语音和 YakPhone Push `/healthz` 均正常。
+
+2026-12-29 00:49:45 的实机测试短信只触发一次 `push_sms_accepted`，本地
+YakPhone Push 同步转发的 APNs 请求返回 2xx；`pro-sms-delivery.json` 显示
+`Last=12`、`Pending=[]`，确认 APNs 成功后没有回退到 SIP `MESSAGE`。
