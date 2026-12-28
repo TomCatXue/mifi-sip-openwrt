@@ -245,12 +245,6 @@ def main():
                 command(['go','build','-trimpath','-ldflags=-s -w','-o',str(binary),'./cmd/'+name],env)
                 head=binary.read_bytes()[:64]
                 if head[:6]!=b'\x7fELF\x02\x01' or struct.unpack_from('<H',head,18)[0]!=183:raise ValueError('Expected aarch64 ELF')
-                ypdir=ROOT/'third_party/yakphone-push/go'
-                ypbin=native/'yakphone-push-server'
-                if (ypdir/'go.mod').is_file():
-                    command(['go','build','-trimpath','-ldflags=-s -w','-o',str(ypbin),'./server'],go_environment(CGO_ENABLED='0',GOOS='linux',GOARCH='arm64',GOWORK='off'),cwd=ypdir)
-                    yphead=ypbin.read_bytes()[:64]
-                    if yphead[:6]!=b'\x7fELF\x02\x01' or struct.unpack_from('<H',yphead,18)[0]!=183:raise ValueError('Expected aarch64 ELF for yakphone-push')
                 if source_inputs()!=before:raise ValueError('Sources changed while building')
                 destination=ROOT/'out/diagnostics'/task;destination.mkdir(parents=True)
                 shutil.copy2(binary,destination/binary.name)
@@ -263,6 +257,12 @@ def main():
                 command(['go','build','-trimpath','-ldflags=-s -w','-o',str(binary),'./cmd/e5-sip-gateway'],env)
                 head=binary.read_bytes()[:64]
                 if head[:6]!=b'\x7fELF\x02\x01' or struct.unpack_from('<H',head,18)[0]!=183:raise ValueError('Expected aarch64 ELF')
+                ypdir=ROOT/'third_party/yakphone-push/go'
+                ypbin=native/'yakphone-push-server'
+                if (ypdir/'go.mod').is_file():
+                    command(['go','build','-trimpath','-ldflags=-s -w','-o',str(ypbin),'./server'],go_environment(CGO_ENABLED='0',GOOS='linux',GOARCH='arm64',GOWORK='off'),cwd=ypdir)
+                    yphead=ypbin.read_bytes()[:64]
+                    if yphead[:6]!=b'\x7fELF\x02\x01' or struct.unpack_from('<H',yphead,18)[0]!=183:raise ValueError('Expected aarch64 ELF for yakphone-push')
                 catalog=runpy.run_path(str(ROOT/'tools/catalog.py'))
                 lmos={}
                 for language,entries in translations.items():
