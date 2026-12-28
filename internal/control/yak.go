@@ -45,6 +45,7 @@ var (
 	yakPushUnavailable     = errors.New("yak_push_unavailable")
 	yakPushRestartFailed   = errors.New("yak_push_restart_failed")
 	gatewayRestartFailed   = errors.New("gateway_restart_failed")
+	yakPushHealthClient    = &http.Client{Timeout: time.Second, Transport: &http.Transport{Proxy: nil}}
 )
 
 type YakPushStatus struct {
@@ -142,8 +143,9 @@ func (s Service) yakPushGet() YakPushStatus {
 
 	serverRaw, serverErr := os.ReadFile(serverPath)
 	serverFields := parseSimpleYAML(serverRaw)
+	maxConcurrent, concurrencyErr := strconv.Atoi(serverFields["max_concurrent"])
 	serverConfigured := serverErr == nil && validYakAPIKey(serverFields["api_key"]) &&
-		serverFields["listen"] == yakPushListen && serverFields["max_concurrent"] == "8"
+		serverFields["listen"] == yakPushListen && concurrencyErr == nil && maxConcurrent >= 1 && maxConcurrent <= 128
 	developmentConfigured := status.Environment != "development" ||
 		(fields["common.key_file"] != "" && fields["common.key_id"] != "" && fields["common.team_id"] != "")
 	status.Configured = configErr == nil && serverConfigured &&
@@ -151,7 +153,7 @@ func (s Service) yakPushGet() YakPushStatus {
 		validYakSecret(secret) && status.Environment != "" && developmentConfigured
 
 	gatewayPush, _, pushErr := readGatewayPush(pushPath)
-	status.Enabled = status.Configured && pushErr == nil && gatewayPush.Enabled
+	status.Enabled = pushErr == nil && gatewayPush.Enabled
 	return status
 }
 
@@ -164,7 +166,7 @@ func (s Service) yakPushSave(raw json.RawMessage) (any, error) {
 	}
 	export, err := parseYakPushExport(request.Payload)
 	if err != nil {
-		return nil, err
+		return nil, normalizeYakPushError(err)
 	}
 	yakDir, configPath, serverPath, pushPath := s.yakPaths()
 	if err := os.MkdirAll(filepath.Dir(pushPath), 0700); err != nil {
@@ -236,7 +238,7 @@ func (s Service) yakPushSave(raw json.RawMessage) (any, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, normalizeYakPushError(err)
 	}
 	status := s.yakPushGet()
 	status.OK = true
@@ -455,6 +457,17 @@ func validYakAPIKey(value string) bool {
 	return len(value) >= 32 && len(value) <= 256 && strings.TrimSpace(value) == value && !strings.ContainsAny(value, "\r\n")
 }
 
+func normalizeYakPushError(err error) error {
+	for _, known := range []error{
+		yakDevelopmentRequired, yakPushUnavailable, yakPushRestartFailed, gatewayRestartFailed,
+	} {
+		if errors.Is(err, known) {
+			return known
+		}
+	}
+	return yakPushUnavailable
+}
+
 func tail(value string, n int) string {
 	if len(value) <= n {
 		return value
@@ -530,7 +543,7 @@ func writePrivateFiles(writes []privateFileWrite) ([]fileSnapshot, error) {
 	}
 	for index, write := range writes {
 		if err := writePrivateFile(write.path, write.data); err != nil {
-			restoreSnapshots(snapshots[:index])
+			restoreSnapshots(snapshots[:index+1])
 			return nil, err
 		}
 	}
@@ -672,8 +685,7 @@ func yakPushHealthy(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
-	client := &http.Client{Timeout: time.Second}
-	response, err := client.Do(request)
+	response, err := yakPushHealthClient.Do(request)
 	if err != nil {
 		return false
 	}

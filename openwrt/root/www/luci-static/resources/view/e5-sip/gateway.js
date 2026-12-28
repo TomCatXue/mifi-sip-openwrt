@@ -196,42 +196,51 @@ return view.extend({
         if(!account)return this.notify(_('Enable an account before configuring YakPhone.'),true);
         return this.openYakSetup(account);
     },
-    openYakSetup:function(account) {
+    openYakSetup:function(account,prefill,initialError) {
         var self=this;this.binding=null;
         return this.busy(_('Generating YakPhone code…'),function(){return methods.yakProvision(account.username);}).then(function(code){
             var jsonNode=E('textarea',{class:'e5sip-yak-code',readonly:true,rows:'12','aria-label':_('YakPhone SIP account JSON')},code.json);jsonNode.value=code.json;
-            var payloadNode=E('textarea',{class:'e5sip-yak-code',rows:'10',spellcheck:'false',placeholder:yakPushPlaceholder,'aria-label':_('YakPhone push configuration JSON')},'');payloadNode.value='';
+            var payloadNode=E('textarea',{class:'e5sip-yak-code',rows:'10',spellcheck:'false',placeholder:yakPushPlaceholder,'aria-label':_('YakPhone push configuration JSON')},'');payloadNode.value=prefill||'';
             var pushStatus=E('div',{class:'e5sip-yak-push-status'},[E('span',{class:'spinning'}),_('Loading push status…')]);
             var actionError=E('div');
+            if(initialError)dom.content(actionError,[E('div',{class:'e5sip-notice warn',role:'alert'},initialError)]);
             var lastStatus=null;
             var saveButton=button(_('Save and enable'),function(){return runPush('save');},true);
             var disableButton=button(_('Disable push'),function(){return runPush('clear');});
+            var closeButton=button(_('Close'),function(){self.binding=null;ui.hideModal();},true);
             disableButton.disabled=true;
+            var enabledAccounts=(self.cfg.accounts||[]).filter(function(a){return a.enabled;});
+            var accountPicker=enabledAccounts.length>1?E('select',{'aria-label':_('Account')},enabledAccounts.map(function(a){return E('option',{value:a.username},self.accountLabel(a.sim)+' · '+a.username);})):null;
+            if(accountPicker){accountPicker.value=account.username;accountPicker.addEventListener('change',function(){var next=enabledAccounts.filter(function(a){return a.username===accountPicker.value;})[0];if(next)return self.openYakSetup(next,payloadNode.value,initialError);});}
             function renderStatus(status) {
                 lastStatus=status;
                 if(!status){dom.content(pushStatus,_('Cannot load YakPhone push status.'));return;}
-                var state=!status.configured?_('Not configured'):status.enabled?_('Enabled'):_('Disabled');
-                var nodes=[badge(state,!status.configured?'':status.enabled?'good':'warn')];
+                var state=status.enabled?_('Enabled'):status.configured?_('Disabled'):_('Not configured');
+                var tone=status.enabled?(status.configured&&status.running?'good':'warn'):status.configured?'warn':'';
+                var nodes=[badge(state,tone)];
                 if(status.environment)nodes.push(E('span',{},status.environment));
                 if(status.token_tail)nodes.push(E('span',{},_('Token ending in')+' '+status.token_tail));
-                if(status.configured&&status.enabled&&!status.running)nodes.push(E('span',{class:'e5sip-muted'},_('The local push service is not responding.')));
+                if(status.enabled&&(!status.configured||!status.running))nodes.push(E('span',{class:'e5sip-muted'},_('The local push service is not responding.')));
                 dom.content(pushStatus,nodes);
             }
             function loadStatus() {
                 return methods.yakPushGet().then(checked).then(function(status){renderStatus(status);disableButton.disabled=!status.enabled;}).catch(function(){renderStatus(null);disableButton.disabled=true;});
             }
-            function runPush(mode) {
+            function runPush(mode,confirmed) {
                 if(self.working)return;
                 var payload=payloadNode.value.trim();
                 if(mode==='save'&&!payload){dom.content(actionError,[E('div',{class:'e5sip-notice warn',role:'alert'},errors.invalid_yak_push_payload)]);return;}
-                dom.content(actionError,[]);self.working=true;saveButton.disabled=true;disableButton.disabled=true;
+                if(!confirmed&&self.status&&self.status.bridge){showModal(_('Restart gateway'),[E('div',{class:'e5sip-dialog'},[E('p',{},_('There is an active gateway call. This action will end it and temporarily disconnect clients.')),E('div',{class:'e5sip-dialog-footer'},[button(_('Cancel'),ui.hideModal),button(_('Continue'),function(){return runPush(mode,true);},true)])])]);return;}
+                dom.content(actionError,[]);self.working=true;saveButton.disabled=true;disableButton.disabled=true;closeButton.disabled=true;if(accountPicker)accountPicker.disabled=true;
                 dom.content(pushStatus,[E('span',{class:'spinning'}),mode==='save'?_('Saving push configuration…'):_('Disabling push…')]);
                 return Promise.resolve().then(function(){return mode==='save'?methods.yakPushSave(payload):methods.yakPushClear();}).then(checked).then(function(){
                     self.working=false;ui.hideModal();
                     self.notify(mode==='save'?_('YakPhone push configuration saved.'):_('YakPhone push disabled.'));
                     self.refresh().catch(function(){});
                 }).catch(function(err){
-                    self.working=false;saveButton.disabled=false;disableButton.disabled=!(lastStatus&&lastStatus.enabled);
+                    self.working=false;
+                    if(confirmed){ui.hideModal();return self.openYakSetup(account,mode==='save'?payload:'',err.message||_('The operation could not be completed.'));}
+                    saveButton.disabled=false;disableButton.disabled=!(lastStatus&&lastStatus.enabled);closeButton.disabled=false;if(accountPicker)accountPicker.disabled=false;
                     renderStatus(lastStatus);
                     dom.content(actionError,[E('div',{class:'e5sip-notice warn',role:'alert'},err.message||_('The operation could not be completed.'))]);
                 });
@@ -239,7 +248,8 @@ return view.extend({
             showModal(_('Connect YakPhone'),[E('div',{class:'e5sip-bind e5sip-yak'},[
                 E('section',{class:'e5sip-bind-accounts'},[
                     self.clientTabs(account,'yak'),
-                    E('div',{class:'e5sip-bind-account-title'},[E('strong',{},account.username),badge(self.accountLabel(account.sim))])
+                    E('div',{class:'e5sip-bind-account-title'},[E('strong',{},account.username),badge(self.accountLabel(account.sim))]),
+                    accountPicker?field(_('Account'),accountPicker,_('Choose the account for this YakPhone code.')):''
                 ]),
                 E('div',{class:'e5sip-bind-main'},[
                     E('div',{class:'e5sip-qr-column'},[E('img',{class:'e5sip-qr',src:code.png,alt:_('YakPhone account QR code'),width:320,height:320}),E('div',{class:'e5sip-qr-meta'},[E('a',{class:'e5sip-qr-save',href:code.png,download:'yakphone-sip-account.png'},_('Save QR image'))])]),
@@ -256,7 +266,7 @@ return view.extend({
                     E('div',{class:'e5sip-actions'},[saveButton,disableButton]),
                     actionError
                 ])
-            ]),E('div',{class:'e5sip-dialog-footer'},[button(_('Close'),function(){self.binding=null;ui.hideModal();},true)])]);
+            ]),E('div',{class:'e5sip-dialog-footer'},[closeButton])]);
             loadStatus();
         }).catch(function(){});
     },

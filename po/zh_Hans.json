@@ -637,5 +637,6 @@
   "YakPhone push disabled.": "YakPhone 推送已停用。",
   "YakPhone self-hosted push": "YakPhone 自建推送",
   "YakPhone setup": "YakPhone 配置",
-  "Your device slots, connected to Linphone or YakPhone.": "您的设备卡槽，可连接 Linphone 或 YakPhone。"
+  "Your device slots, connected to Linphone or YakPhone.": "您的设备卡槽，可连接 Linphone 或 YakPhone。",
+  "Choose the account for this YakPhone code.": "选择此 YakPhone 二维码对应的账号。"
 }

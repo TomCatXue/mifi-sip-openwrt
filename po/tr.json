@@ -637,5 +637,6 @@
   "YakPhone push disabled.": "YakPhone push devre dışı bırakıldı.",
   "YakPhone self-hosted push": "YakPhone kendi barındırdığı push",
   "YakPhone setup": "YakPhone kurulumu",
-  "Your device slots, connected to Linphone or YakPhone.": "Cihaz yuvalarınız Linphone veya YakPhone'a bağlı."
+  "Your device slots, connected to Linphone or YakPhone.": "Cihaz yuvalarınız Linphone veya YakPhone'a bağlı.",
+  "Choose the account for this YakPhone code.": "Bu YakPhone kodu için hesabı seçin."
 }
