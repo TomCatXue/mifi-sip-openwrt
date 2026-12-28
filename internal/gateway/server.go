@@ -45,6 +45,7 @@ type outboundPacket struct {
 type Server struct {
 	MediaTrial              bool // Explicit runtime test mode; never saved as validation evidence.
 	Push                    func(callID, number string)
+	PushSMS                 func(number, text string)
 	pushedCalls             map[string]bool
 	Config                  config.Config
 	mu                      sync.Mutex

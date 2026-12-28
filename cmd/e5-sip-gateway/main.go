@@ -214,6 +214,7 @@ func run() error {
 		log.Printf("push_config_invalid: %v", pushErr)
 	} else if pushCfg.Enabled && pushCfg.URL != "" {
 		srv.Push = pushCfg.pushCall
+		srv.PushSMS = pushCfg.pushSMS
 		log.Printf("incoming push enabled: %s", pushCfg.URL)
 	}
 	book, bookErr := phonebook.Open(filepath.Join(filepath.Dir(*path), "phonebook.json"))

@@ -17,6 +17,7 @@ type pushConfig struct {
 	URL          string `json:"url"`
 	APIKey       string `json:"api_key"`
 	CallerDomain string `json:"caller_domain"`
+	SMSURL       string `json:"sms_url"`
 }
 
 func loadPushConfig(path string) (pushConfig, error) {
@@ -79,4 +80,61 @@ func (c pushConfig) pushCall(callID, number string) {
 		return
 	}
 	log.Printf("push_call_accepted: %s", callID)
+}
+func (c pushConfig) smsEndpoint() string {
+	if c.SMSURL != "" {
+		return c.SMSURL
+	}
+	if strings.HasSuffix(c.URL, "/v1/call") {
+		return strings.TrimSuffix(c.URL, "/v1/call") + "/v1/message"
+	}
+	return ""
+}
+
+func (c pushConfig) pushSMS(number, text string) {
+	if !c.Enabled || strings.TrimSpace(text) == "" {
+		return
+	}
+	endpoint := c.smsEndpoint()
+	if endpoint == "" {
+		return
+	}
+	sender := strings.TrimSpace(number)
+	if sender == "" {
+		sender = "unknown"
+	}
+	domain := strings.TrimSpace(c.CallerDomain)
+	if domain == "" {
+		domain = "e5.local"
+	}
+	body, err := json.Marshal(map[string]string{
+		"sender_uri":  "sip:" + sender + "@" + domain,
+		"sender_name": sender,
+		"body":        text,
+	})
+	if err != nil {
+		return
+	}
+	client := &http.Client{Timeout: 12 * time.Second}
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		log.Printf("push_sms_request: %v", err)
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if c.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+c.APIKey)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		log.Printf("push_sms_failed: %v", err)
+		return
+	}
+	defer resp.Body.Close()
+	detail, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		log.Printf("push_sms_status %d: %s", resp.StatusCode, strings.TrimSpace(string(detail)))
+		return
+	}
+	log.Printf("push_sms_accepted: %s", sender)
 }

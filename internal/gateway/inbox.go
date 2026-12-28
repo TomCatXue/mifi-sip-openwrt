@@ -115,6 +115,7 @@ func (s *Server) ObserveSMS(messages []e5.SMS) {
 		if !q.state.Seeded || m.Direction != "in" {
 			continue
 		}
+		matched := false
 		for _, a := range s.Config.Accounts {
 			if a.Enabled && a.Incoming && a.SIM == m.Card {
 				// Do not drop an unacknowledged message to make room. The source inbox
@@ -124,7 +125,12 @@ func (s *Server) ObserveSMS(messages []e5.SMS) {
 					return
 				}
 				next.Pending = append(next.Pending, queuedSMS{ID: randomID() + "@e5-sms", User: a.Username, SMS: m, Created: time.Now()})
+				matched = true
 			}
+		}
+		if matched && s.PushSMS != nil {
+			number, text := m.Number, m.Text
+			go s.PushSMS(number, text)
 		}
 	}
 	old := q.state
