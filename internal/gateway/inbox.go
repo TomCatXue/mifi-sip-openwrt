@@ -31,17 +31,23 @@ type outgoingSMS struct {
 	QueueID             string
 	Done                chan struct{}
 }
+type smsPushJob struct {
+	Key          string
+	IDs          []string
+	Number, Text string
+}
 type InboxQueue struct {
 	Path    string
 	state   inboxState
 	pending map[string]*outgoingSMS
+	pushing map[string]bool
 	failed  bool
 }
 
 func (s *Server) OpenInbox(path string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	q := &InboxQueue{Path: path, pending: map[string]*outgoingSMS{}}
+	q := &InboxQueue{Path: path, pending: map[string]*outgoingSMS{}, pushing: map[string]bool{}}
 	raw, err := os.ReadFile(path)
 	if err == nil {
 		if json.Unmarshal(raw, &q.state) != nil {
@@ -103,6 +109,11 @@ func (s *Server) ObserveSMS(messages []e5.SMS) {
 	for sim, last := range q.state.LastBySIM {
 		next.LastBySIM[sim] = last
 	}
+	if s.pushedSMS == nil {
+		s.pushedSMS = map[string]bool{}
+	}
+	now := time.Now()
+	pushJobs := []smsPushJob{}
 	sort.Slice(messages, func(i, j int) bool { return messages[i].ID < messages[j].ID })
 	for _, m := range messages {
 		if m.Card < 0 || m.Card > 1 || m.ID <= next.LastBySIM[m.Card] {
@@ -115,22 +126,30 @@ func (s *Server) ObserveSMS(messages []e5.SMS) {
 		if !q.state.Seeded || m.Direction != "in" {
 			continue
 		}
-		matched := false
+		matched, online := false, false
+		ids := []string{}
 		for _, a := range s.Config.Accounts {
 			if a.Enabled && a.Incoming && a.SIM == m.Card {
+				if r, ok := s.bindings[a.Username]; ok && now.Before(r.Expires) && r.SIM == m.Card {
+					online = true
+				}
 				// Do not drop an unacknowledged message to make room. The source inbox
 				// remains authoritative and will be rescanned after space is available.
 				if len(next.Pending) >= 2048 {
 					q.failed = true
 					return
 				}
-				next.Pending = append(next.Pending, queuedSMS{ID: randomID() + "@e5-sms", User: a.Username, SMS: m, Created: time.Now()})
+				id := randomID() + "@e5-sms"
+				next.Pending = append(next.Pending, queuedSMS{ID: id, User: a.Username, SMS: m, Created: now})
+				ids = append(ids, id)
 				matched = true
 			}
 		}
-		if matched && s.PushSMS != nil {
-			number, text := m.Number, m.Text
-			go s.PushSMS(number, text)
+		if matched && !online && s.PushSMS != nil {
+			key := fmt.Sprintf("%d:%d", m.Card, m.ID)
+			if !s.pushedSMS[key] {
+				pushJobs = append(pushJobs, smsPushJob{Key: key, IDs: ids, Number: m.Number, Text: m.Text})
+			}
 		}
 	}
 	old := q.state
@@ -141,7 +160,81 @@ func (s *Server) ObserveSMS(messages []e5.SMS) {
 		return
 	}
 	q.failed = false
+	if q.pushing == nil {
+		q.pushing = map[string]bool{}
+	}
+	for _, job := range pushJobs {
+		if s.pushedSMS[job.Key] {
+			continue
+		}
+		s.pushedSMS[job.Key] = true
+		for _, id := range job.IDs {
+			q.pushing[id] = true
+		}
+		go s.pushSMSJob(job)
+	}
 	s.flushSMSLocked()
+}
+func (s *Server) pushSMSJob(job smsPushJob) {
+	ok := s.PushSMS(job.Number, job.Text)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.queue == nil {
+		return
+	}
+	for _, id := range job.IDs {
+		delete(s.queue.pushing, id)
+	}
+	if s.closed {
+		return
+	}
+	if !ok {
+		s.flushSMSLocked()
+		return
+	}
+	remove := map[string]bool{}
+	for _, id := range job.IDs {
+		remove[id] = true
+	}
+	old := s.queue.state.Pending
+	next := make([]queuedSMS, 0, len(old))
+	for _, item := range old {
+		if !remove[item.ID] {
+			next = append(next, item)
+		}
+	}
+	s.queue.state.Pending = next
+	if err := s.queue.save(); err != nil {
+		s.queue.state.Pending = old
+		s.queue.failed = true
+		return
+	}
+	s.queue.failed = false
+	s.flushSMSLocked()
+}
+const smsRegistrationFlushDelay = 100 * time.Millisecond
+
+func (s *Server) scheduleSMSFlushLocked() {
+	q := s.queue
+	if q == nil || s.smsFlushPending || len(q.state.Pending) == 0 {
+		return
+	}
+	s.smsFlushPending = true
+	go func() {
+		timer := time.NewTimer(smsRegistrationFlushDelay)
+		defer timer.Stop()
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-timer.C:
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.smsFlushPending = false
+		if !s.closed {
+			s.flushSMSLocked()
+		}
+	}()
 }
 func (s *Server) flushSMSLocked() {
 	q := s.queue
@@ -149,7 +242,7 @@ func (s *Server) flushSMSLocked() {
 		return
 	}
 	for _, item := range q.state.Pending {
-		if _, ok := q.pending[item.ID]; ok {
+		if _, ok := q.pending[item.ID]; ok || q.pushing[item.ID] {
 			continue
 		}
 		a, enabled := s.account(item.User)

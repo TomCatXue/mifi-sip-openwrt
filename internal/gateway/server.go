@@ -45,8 +45,9 @@ type outboundPacket struct {
 type Server struct {
 	MediaTrial              bool // Explicit runtime test mode; never saved as validation evidence.
 	Push                    func(callID, number string)
-	PushSMS                 func(number, text string)
+	PushSMS                 func(number, text string) bool
 	pushedCalls             map[string]bool
+	pushedSMS               map[string]bool
 	Config                  config.Config
 	mu                      sync.Mutex
 	bindings                map[string]Registration
@@ -77,6 +78,7 @@ type Server struct {
 	ctx                     context.Context
 	cancel                  context.CancelFunc
 	queue                   *InboxQueue
+	smsFlushPending         bool
 	workers                 sync.WaitGroup
 	smsSubmitted, smsFailed int
 	smsError                string
@@ -90,7 +92,7 @@ func New(c config.Config) (*Server, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Server{Config: c, pushedCalls: map[string]bool{}, bindings: map[string]Registration{}, nonces: sip.NewNonces(), nc: map[string]uint64{}, cache: map[string]cached{}, connections: map[net.Conn]bool{}, changes: make(chan struct{}, 1), pendingSMS: map[string]bool{}, Media: media.Unavailable{}, ctx: ctx, cancel: cancel, finished: map[string]cached{}, ended: map[string]endedDialog{}, outbound: make(chan outboundPacket, 256)}
+	s := &Server{Config: c, pushedCalls: map[string]bool{}, pushedSMS: map[string]bool{}, bindings: map[string]Registration{}, nonces: sip.NewNonces(), nc: map[string]uint64{}, cache: map[string]cached{}, connections: map[net.Conn]bool{}, changes: make(chan struct{}, 1), pendingSMS: map[string]bool{}, Media: media.Unavailable{}, ctx: ctx, cancel: cancel, finished: map[string]cached{}, ended: map[string]endedDialog{}, outbound: make(chan outboundPacket, 256)}
 	go func() {
 		for {
 			select {
@@ -289,7 +291,7 @@ func (s *Server) Handle(raw []byte, endpoint, transport string) []byte {
 				go s.reconcile()
 			}
 		}
-		s.flushSMSLocked()
+		s.scheduleSMSFlushLocked()
 		select {
 		case s.changes <- struct{}{}:
 		default:

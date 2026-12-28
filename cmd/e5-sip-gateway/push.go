@@ -91,13 +91,13 @@ func (c pushConfig) smsEndpoint() string {
 	return ""
 }
 
-func (c pushConfig) pushSMS(number, text string) {
+func (c pushConfig) pushSMS(number, text string) bool {
 	if !c.Enabled || strings.TrimSpace(text) == "" {
-		return
+		return false
 	}
 	endpoint := c.smsEndpoint()
 	if endpoint == "" {
-		return
+		return false
 	}
 	sender := strings.TrimSpace(number)
 	if sender == "" {
@@ -113,13 +113,13 @@ func (c pushConfig) pushSMS(number, text string) {
 		"body":        text,
 	})
 	if err != nil {
-		return
+		return false
 	}
 	client := &http.Client{Timeout: 12 * time.Second}
 	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		log.Printf("push_sms_request: %v", err)
-		return
+		return false
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if c.APIKey != "" {
@@ -128,13 +128,14 @@ func (c pushConfig) pushSMS(number, text string) {
 	resp, err := client.Do(req)
 	if err != nil {
 		log.Printf("push_sms_failed: %v", err)
-		return
+		return false
 	}
 	defer resp.Body.Close()
 	detail, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		log.Printf("push_sms_status %d: %s", resp.StatusCode, strings.TrimSpace(string(detail)))
-		return
+		return false
 	}
 	log.Printf("push_sms_accepted: %s", sender)
+	return true
 }
