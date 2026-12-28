@@ -377,6 +377,14 @@
 .e5sip-api-table code {overflow-wrap:anywhere;word-break:normal}
 @media(max-width:760px) {.e5sip-api-tabs>.cbi-button{flex:1;min-width:0}.e5sip-api-permissions{grid-template-columns:1fr}.e5sip-api-key-details{font-size:11px}}
 
+.e5sip-client-tabs {margin-bottom:12px}
+.e5sip-yak {gap:16px}
+.e5sip-modal .e5sip-yak-code {min-height:148px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:1.55;overflow-wrap:anywhere;white-space:pre-wrap}
+.e5sip-yak-details {padding:4px 14px;border:1px solid var(--sip-line);border-radius:8px;background:var(--sip-soft)}
+.e5sip-yak-push {display:grid;gap:12px;padding-top:16px;border-top:1px solid var(--sip-line)}
+.e5sip-yak-push-status {display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:30px;font-size:11px;color:var(--sip-muted);overflow-wrap:anywhere}
+.e5sip-yak-push>.e5sip-field,.e5sip-yak-push>.e5sip-muted {margin:0;font-size:11px;line-height:1.65}
+
 .e5sip-mix-volume{display:flex;align-items:center;gap:12px}.e5sip-mix-volume input[type=range]{flex:1;min-width:0}.e5sip-mix-volume output{min-width:3.5em;text-align:right;font-variant-numeric:tabular-nums}
 
 .e5sip-audio-meters{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:20px 0 10px}
@@ -465,3 +473,4 @@
  .e5sip-contact-copy strong{font-size:13px}
  .e5sip-contact-pagination{padding:12px 14px}
 }
+@media(max-width:760px){.e5sip-modal .e5sip-yak-code{font-size:16px}}

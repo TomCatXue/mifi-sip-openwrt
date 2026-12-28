@@ -513,6 +513,8 @@ func rpcMethods() map[string]any {
 		"account": map[string]any{"username": "", "password": "", "enabled": false, "incoming": false, "sim": 0},
 		"delete":  map[string]any{"username": ""}, "service": map[string]any{"action": ""},
 		"provision": map[string]any{"username": "", "origin": "", "companion": ""}, "revoke": map[string]any{"username": ""},
+		"yak_provision": map[string]any{"username": ""}, "yak_push_get": map[string]any{},
+		"yak_push_save": map[string]any{"payload": ""}, "yak_push_clear": map[string]any{},
 		"addresses": map[string]any{}, "rotate": map[string]any{"username": ""},
 		"web_offer": map[string]any{"sdp": "", "slot": 0}, "web_close": map[string]any{"id": ""},
 		"incoming_events": map[string]any{}, "incoming_reject": map[string]any{"id": "", "slot": 0},

@@ -19,6 +19,10 @@ test -s /www/luci-static/resources/e5-sip/incoming.js
 "$bin" rpc list | grep -q '"greeting_chunk"'
 "$bin" rpc list | grep -q '"mailbox_audio"'
 "$bin" rpc list | grep -q '"api_key_create"'
+"$bin" rpc list | grep -q '"yak_provision"'
+"$bin" rpc list | grep -q '"yak_push_get"'
+"$bin" rpc list | grep -q '"yak_push_save"'
+"$bin" rpc list | grep -q '"yak_push_clear"'
 test -x /www/cgi-bin/e5-sip-api
 test -s /www/luci-static/resources/view/e5-sip/api.js
 test -s /www/luci-static/resources/e5-sip/openapi.json

@@ -45,6 +45,9 @@ type Service struct {
 	Action                 func(context.Context, string) error
 	Boot                   func(context.Context, bool) error
 	Provision              *provision.Store
+	YakDir                 string
+	YakPushPath            string
+	YakAction              func(context.Context, string) error
 }
 
 // SystemBoot synchronizes the saved enable choice with rc.common. It changes
@@ -203,6 +206,16 @@ func (s Service) Invoke(method string, raw json.RawMessage) (any, error) {
 			return addresses[i]["interface"]+addresses[i]["address"] < addresses[j]["interface"]+addresses[j]["address"]
 		})
 		return map[string]any{"addresses": addresses}, nil
+	}
+	switch method {
+	case "yak_provision":
+		return s.yakProvision(cfg, raw)
+	case "yak_push_get":
+		return s.yakPushGet(), nil
+	case "yak_push_save":
+		return s.yakPushSave(raw)
+	case "yak_push_clear":
+		return s.yakPushClear()
 	}
 	store := provision.Default()
 	if s.Provision != nil {

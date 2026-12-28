@@ -25,6 +25,7 @@ function fixture(){
  const f={calls:[],forms:[],polls:[],failures:{},modal:null};
  f.cfg={enabled:true,listen:'192.168.77.1:5070',advertise_ip:'192.168.77.2',realm:'fixture.local',accounts:[]};
  f.status={running:true,backend:'pro',voice_ready:true,audio_ready:true,registrations:[],sms:{},listen:f.cfg.listen,realm:f.cfg.realm,advertise_ip:f.cfg.advertise_ip};
+ f.yakPush={configured:true,enabled:true,running:true,environment:'production',token_tail:'a9f0',alert_token_tail:'b1c2',has_push_secret:true};
  const ui={showModal:(title,body,css)=>{f.modal=E('div',{class:css},body);f.forms.push({title,body:f.modal});return f.modal;},hideModal:()=>{f.modal=null;}};
  const rpc={declare:({method})=>async(...args)=>{
   f.calls.push({method,args});if(f.failures[method])throw new Error('fixture RPC failure');
@@ -34,6 +35,10 @@ function fixture(){
   if(method==='delete')f.cfg.accounts=f.cfg.accounts.filter(a=>a.username!==args[0]);
   if(method==='rotate')return {ok:true,password:'rotated-fixture-password'};
   if(method==='provision')return {http_origin:Object.hasOwn(f,'httpOrigin')?f.httpOrigin:'http://router.lan:8080',url:'http://router.lan/cgi-bin/e5-sip-provision?token=fixture',png:'data:image/png;base64,fixture',expires:new Date((Date.parse(f.status.server_time)||Date.now())+300000).toISOString()};
+  if(method==='yak_provision')return {json:'{"type":"yakphone.sip-account","version":1,"account":{"username":"'+args[0]+'"}}',png:'data:image/png;base64,yak',server:'192.168.77.2',port:5070,transport:'UDP',username:args[0]};
+  if(method==='yak_push_get')return clone(f.yakPush);
+  if(method==='yak_push_save'){f.savedYakPayload=args[0];f.yakPush={configured:true,enabled:true,running:true,environment:'production',token_tail:'9012',alert_token_tail:'3456',has_push_secret:true};return clone(f.yakPush);}
+  if(method==='yak_push_clear'){f.yakPush={...f.yakPush,enabled:false};return clone(f.yakPush);}
   if(method==='save')Object.assign(f.cfg,{enabled:args[0],listen:args[1],realm:args[2],advertise_ip:args[3]});
   if(method==='service'){f.status.running=args[0]!=='stop';if(f.status.running)Object.assign(f.status,{listen:f.cfg.listen,realm:f.cfg.realm,advertise_ip:f.cfg.advertise_ip});}
   return {ok:true};
@@ -91,5 +96,17 @@ function fixture(){
   clock.status.registrations=[];await clock.panel.refresh();assert.ok(text(clock.panel.cards).includes('0 / 1'));assert.ok(text(clock.panel.accounts).includes('Not registered'));
  }
  const legacy=fixture();legacy.status.registrations=[{username:'phone',expires:'2000-01-01T00:00:00Z'}];await legacy.render();assert.ok(text(legacy.panel.cards).includes('1 / 0'),'old backend registration list was re-filtered by browser time');
- console.log('PASS: LuCI tabs, form error/retry, modem slots, account filters, QR expiry/regeneration/revocation, manual details, password confirmation, unsaved settings, active-call confirmation, RPC failure recovery, hidden-page pause, unbind/delete');
+ const fresh=await fixture().render();assert.equal(fresh.panel.yakSetupButton.disabled,true,'YakPhone setup was enabled without an account');
+ const yak=await fixture().render();yak.cfg.accounts=[{username:'yak-phone',enabled:true,incoming:true,sim:0}];await yak.render();click(yak.root,'Clients');assert.equal(yak.panel.yakSetupButton.disabled,false);click(yak.root,'YakPhone setup');await settle();
+ assert.equal(yak.forms.at(-1).title,'Connect YakPhone');assert.deepEqual(yak.calls.filter(c=>c.method==='yak_provision').at(-1).args,['yak-phone']);assert.ok(nodes(yak.modal,'img').some(n=>n.attrs.src==='data:image/png;base64,yak'));assert.ok(text(yak.modal).includes('yakphone.sip-account'));assert.ok(text(yak.modal).includes('production'));assert.ok(text(yak.modal).includes('9012')===false);assert.ok(text(yak.modal).includes('a9f0'));
+ click(yak.modal,'Copy JSON');await settle();assert.ok(yak.copied.includes('yakphone.sip-account'));
+ click(yak.modal,'Linphone');await settle();assert.equal(yak.forms.at(-1).title,'Bind Linphone');assert.equal(yak.invokeCount('provision'),1);
+ click(yak.modal,'YakPhone');await settle();assert.equal(yak.forms.at(-1).title,'Connect YakPhone');assert.equal(yak.invokeCount('yak_provision'),2);
+ const payloadNode=()=>nodes(yak.modal,'textarea').find(n=>n.attrs['aria-label']==='YakPhone push configuration JSON');
+ click(yak.modal,'Save and enable');await settle();assert.equal(yak.invokeCount('yak_push_save'),0);assert.ok(text(yak.modal).includes('Paste the complete JSON'));
+ payloadNode().value='{"token":"fixture-push-values"}';yak.failures.yak_push_save=true;click(yak.modal,'Save and enable');await settle();assert.equal(payloadNode().value,'{"token":"fixture-push-values"}');assert.ok(text(yak.modal).includes('fixture RPC failure'));
+ yak.failures.yak_push_save=false;click(yak.modal,'Save and enable');await settle();assert.equal(yak.savedYakPayload,'{"token":"fixture-push-values"}');assert.equal(yak.modal,null);assert.ok(text(yak.panel.feedback).includes('YakPhone push configuration saved.'));
+ click(yak.root,'YakPhone setup');await settle();let disablePush=nodes(yak.modal,'button').find(n=>text(n)==='Disable push');assert.ok(disablePush);assert.equal(disablePush.disabled,false);
+ click(yak.modal,'Disable push');await settle();assert.equal(yak.invokeCount('yak_push_clear'),1);assert.equal(yak.modal,null);assert.ok(text(yak.panel.feedback).includes('YakPhone push disabled.'));
+ console.log('PASS: LuCI tabs, form error/retry, modem slots, account filters, QR expiry/regeneration/revocation, manual details, password confirmation, unsaved settings, active-call confirmation, RPC failure recovery, hidden-page pause, unbind/delete, YakPhone QR/JSON/push setup');
 })().catch(error=>{console.error(error);process.exitCode=1;});

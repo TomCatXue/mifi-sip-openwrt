@@ -17,7 +17,8 @@
           "api_keys",
           "contacts_list",
           "contacts_lookup",
-          "history_list"
+          "history_list",
+          "yak_push_get"
         ]
       }
     },
@@ -29,6 +30,7 @@
           "delete",
           "service",
           "provision",
+          "yak_provision",
           "revoke",
           "rotate",
           "web_offer",
@@ -57,7 +59,9 @@
           "contacts_save",
           "contacts_delete",
           "history_delete",
-          "history_clear"
+          "history_clear",
+          "yak_push_save",
+          "yak_push_clear"
         ]
       }
     }

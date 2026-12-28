@@ -12,7 +12,7 @@
 
 | 功能 | 使用方式 |
 | --- | --- |
-| SIP 客户端 | 使用 Linphone 等兼容客户端，通过 UDP 或 TCP 注册。支持蜂窝来去电、PCMU 音频、DTMF，以及已注册 SIP 账号之间的内线互拨。 |
+| SIP 客户端 | 使用 Linphone 或 YakPhone，通过 UDP 或 TCP 注册。支持蜂窝来去电、PCMU 音频、DTMF，以及已注册 SIP 账号之间的内线互拨。 |
 | 短信 | 通过 SIP MESSAGE 提交和接收短信。离线客户端的待投递短信最多保留 72 小时。提交成功表示网关已受理，运营商送达状态需另行确认。 |
 | 网页电话 | 通过 LuCI 使用 HTTPS 和 WebRTC 拨打、接听及挂断电话，支持联系人、通话记录和回拨。 |
 | 语音信箱与录音 | 可按槽位设定自动接听条件和提示音，并在 LuCI 回放或下载留言和录音。语音信箱和自动录音默认关闭。 |
@@ -24,7 +24,7 @@ LuCI 界面支持简体中文、英语和土耳其语。
 
 1. 安装与目标固件匹配的软件包。在 LuCI 打开 **服务 → SIP 蜂窝网关**，设置实际的局域网监听地址，再启用网关。首次安装时服务默认关闭。
 2. 创建账号，选择 **槽位 0（IMEI1）** 或 **槽位 1（IMEI2）**。配置中的 `sim: 0/1` 对应这两个槽位，通话期间固定使用选定槽位。
-3. 在 Linphone 添加第三方 SIP 账号，填写用户名、密码、监听 IP 和端口，选择 UDP 或 TCP，启用 PCMU。也可在 LuCI 生成五分钟有效的绑定二维码，交给预期客户端扫描。[Linphone 绑定说明](docs/LINPHONE-BINDING.zh-CN.md)
+3. 在客户端添加第三方 SIP 账号，填写用户名、密码、监听 IP 和端口，选择 UDP 或 TCP，启用 PCMU。也可在 LuCI 生成 Linphone 五分钟绑定二维码，或选择 YakPhone 扫描账号 JSON 二维码并配置自建推送。[Linphone 绑定说明](docs/LINPHONE-BINDING.zh-CN.md) · [YakPhone 配置面板](docs/YAKPHONE-PANEL.zh-CN.md)
 4. 使用网页电话时，通过 HTTPS 打开 LuCI，允许麦克风访问，并等待音频连接就绪。[网页电话与语音信箱](docs/WEB-PHONE-VOICEMAIL.zh-CN.md)
 
 ## 通话与兼容性
