@@ -142,3 +142,24 @@ GitHub Actions Run `52333758678` 构建 r31 成功；Release 为
 与 GitHub Release API digest 一致。F50 已升级至 r31，升级前后四份运行配置
 哈希保持不变，网关、推送服务、音频与语音状态正常；真实短信只弹一次的最终
 用户侧复验仍待下一条短信确认。
+
+## 短信恢复推送（2026-12-28，r32）
+
+r31 上线后，YakPhone 后台挂起时仍存在的旧 SIP 注册绑定会让网关误判账号在线，
+从而跳过 APNs；SIP `MESSAGE` 又无法在锁屏/后台及时形成系统通知，导致短信到达
+但手机完全没有通知。
+
+r32 改为：只要匹配到启用账号并配置了 YakPhone 推送，就始终先发 APNs；APNs
+返回 2xx 后从 SIP 队列移除该短信，只有 APNs 失败才保留队列并回退 SIP。队列、
+按 native `SIM + SMS ID` 的去重、先持久化后推送以及 REGISTER 响应后延迟投递
+等 r31 修复继续保留。
+
+GitHub Actions Run `52337843427` 构建 r32 成功，Release 为
+`mu300-apk-52337843427`，产物 `e5-sip-gateway-0.4.0-r32.apk`
+（18,316,982 B，SHA-256
+`d16fe2ce4759f233b893a0abc72351bd0f95976343e0d1645801a2bba650809d`），
+与 GitHub Release API digest 一致。F50 已由 r31 升级至 r32，升级前后
+`/etc/e5-sip/config.json`、`/etc/e5-sip/push.json`、
+`/etc/yakphone-push/config.yml` 与 `/etc/yakphone-push/server.yml` 的 SHA-256
+全部保持不变；网关、音频、语音和 YakPhone Push `/healthz` 均正常。真实短信
+恢复通知及只通知一次的最终用户侧复验待下一条短信确认。
