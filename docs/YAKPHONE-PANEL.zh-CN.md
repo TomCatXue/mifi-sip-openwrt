@@ -165,4 +165,5 @@ GitHub Actions Run `52337843427` 构建 r32 成功，Release 为
 
 2026-12-29 00:49:45 的实机测试短信只触发一次 `push_sms_accepted`，本地
 YakPhone Push 同步转发的 APNs 请求返回 2xx；`pro-sms-delivery.json` 显示
-`Last=12`、`Pending=[]`，确认 APNs 成功后没有回退到 SIP `MESSAGE`。
+`Last=12`、`Pending=[]`，确认 APNs 成功后没有回退到 SIP `MESSAGE`。用户侧
+确认该测试短信恰好弹出一次通知，r31 的短信静默回归已闭环。
