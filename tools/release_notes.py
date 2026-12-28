@@ -129,9 +129,10 @@ def render_release_notes(
         lines.append(headings[kind])
         for item, subject in groups[kind]:
             lines.append('- `' + item.sha + '` ' + subject)
+            body = item.body.replace('\\r\\n', '\n').replace('\\n', '\n')
             detail_lines = [
-                line.strip()
-                for line in item.body.splitlines()
+                line.strip()[2:].strip() if line.strip().startswith('- ') else line.strip()
+                for line in body.splitlines()
                 if line.strip()
                 and not re.match(r'^(Co-authored-by|Signed-off-by):', line.strip())
             ]

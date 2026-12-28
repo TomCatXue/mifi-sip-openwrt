@@ -11,7 +11,8 @@ class ReleaseNotes(unittest.TestCase):
     def test_groups_fixes_and_features_with_details(self):
         raw = (
             '\x1eabc1234\x1ffix: always push incoming SMS\x1f'
-            'Keep APNs enabled even with an older SIP registration.\x1f'
+            'Keep APNs enabled even with an older SIP registration.\\n'
+            '- Reject stale SIP bindings.\x1f'
             '\x1edef5678\x1ffeat(delivery): show kernel version\x1f'
         )
         commits = release_notes['parse_commit_log'](raw)
@@ -33,6 +34,8 @@ class ReleaseNotes(unittest.TestCase):
         self.assertIn('### 修复', notes)
         self.assertIn('always push incoming SMS', notes)
         self.assertIn('Keep APNs enabled even with an older SIP registration.', notes)
+        self.assertIn('Reject stale SIP bindings.', notes)
+        self.assertNotIn('\\n', notes)
         self.assertIn('### 新增功能', notes)
         self.assertIn('show kernel version', notes)
         self.assertIn('`1234567..abcdef0`', notes)
