@@ -213,7 +213,7 @@ return view.extend({
             var pushStatus=E('div',{class:'e5sip-yak-push-status'},[E('span',{class:'spinning'}),_('Loading push status…')]);
             var actionError=E('div');
             if(initialError)dom.content(actionError,[E('div',{class:'e5sip-notice warn',role:'alert'},initialError)]);
-            var lastStatus=null,bindingTimer=null,bindingBusy=false;
+            var lastStatus=null,bindingTimer=null,bindingBusy=false,bindingRemaining=0,saveBinding=null;
             var saveButton=button(_('Save and enable'),function(){return runPush('save');},true);
             var disableButton=button(_('Disable push'),function(){return runPush('clear');});
             var testButton=button(_('Send test push'),function(){return runTest();});
@@ -226,21 +226,39 @@ return view.extend({
                 if(bindingTimer){clearTimeout(bindingTimer);bindingTimer=null;}
             }
             function expireBinding() {
-                clearBindingTimer();dom.content(jsonNode,'');jsonNode.value='';
+                clearBindingTimer();bindingRemaining=0;
+                dom.content(jsonNode,'');jsonNode.value='';
                 dom.content(qrImage,[E('div',{class:'e5sip-qr-placeholder','aria-hidden':'true'},_('QR code'))]);
                 dom.content(qrMeta,[E('span',{},_('The QR code is hidden. Generate it again to scan.'))]);
+            }
+            function renderCountdown() {
+                dom.content(qrMeta,[
+                    E('a',{class:'e5sip-qr-save',href:saveBinding.png,download:'yakphone-sip-account.png'},_('Save QR image')),
+                    E('span',{class:'e5sip-muted'},_('Code expires in')+': '+String(bindingRemaining)+' '+_('sec'))
+                ]);
+            }
+            function scheduleBindingExpiry() {
+                clearBindingTimer();
+                if(bindingRemaining<=0){expireBinding();return;}
+                bindingTimer=setTimeout(function(){
+                    bindingRemaining--;
+                    if(bindingRemaining<=0){expireBinding();return;}
+                    renderCountdown();
+                    scheduleBindingExpiry();
+                },1000);
+                if(bindingTimer&&typeof bindingTimer.unref==='function')bindingTimer.unref();
             }
             function renderBinding(next) {
                 transport.value=next.transport;
                 transportName=next.transport;
+                saveBinding=next;
                 dom.content(jsonNode,next.json);
                 jsonNode.value=next.json;
                 dom.content(qrImage,[E('img',{class:'e5sip-qr',src:next.png,alt:_('YakPhone account QR code'),width:320,height:320})]);
-                dom.content(qrMeta,[E('a',{class:'e5sip-qr-save',href:next.png,download:'yakphone-sip-account.png'},_('Save QR image')),E('span',{class:'e5sip-muted'},_('Hidden after 90 seconds'))]);
                 dom.content(detailsNode,[detail(_('Server'),next.server),detail(_('Port'),String(next.port)),detail(_('Transport'),next.transport),detail(_('Account'),next.username)]);
-                clearBindingTimer();
-                bindingTimer=setTimeout(expireBinding,90000);
-                if(bindingTimer&&typeof bindingTimer.unref==='function')bindingTimer.unref();
+                bindingRemaining=90;
+                renderCountdown();
+                scheduleBindingExpiry();
             }
             function generateBinding() {
                 if(bindingBusy||self.working)return;
