@@ -166,7 +166,7 @@ func (s Service) yakPushSave(raw json.RawMessage) (any, error) {
 	}
 	export, err := parseYakPushExport(request.Payload)
 	if err != nil {
-		return nil, normalizeYakPushError(err)
+		return nil, err
 	}
 	yakDir, configPath, serverPath, pushPath := s.yakPaths()
 	if err := os.MkdirAll(filepath.Dir(pushPath), 0700); err != nil {
@@ -290,7 +290,7 @@ func (s Service) yakPushClear() (any, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, normalizeYakPushError(err)
 	}
 	status := s.yakPushGet()
 	status.OK = true
