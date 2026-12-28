@@ -23,6 +23,7 @@ test -s /www/luci-static/resources/e5-sip/incoming.js
 "$bin" rpc list | grep -q '"yak_push_get"'
 "$bin" rpc list | grep -q '"yak_push_save"'
 "$bin" rpc list | grep -q '"yak_push_clear"'
+"$bin" rpc list | grep -q '"yak_push_test"'
 test -x /www/cgi-bin/e5-sip-api
 test -s /www/luci-static/resources/view/e5-sip/api.js
 test -s /www/luci-static/resources/e5-sip/openapi.json

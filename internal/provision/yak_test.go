@@ -26,11 +26,11 @@ func yakFixture() config.Config {
 
 func TestYakProvisionBuildsDocumentAndQR(t *testing.T) {
 	c := yakFixture()
-	binding, err := YakProvision(c, "phone")
+	binding, err := YakProvision(c, "phone", "TCP")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if binding.Server != "192.168.77.1" || binding.Port != 5070 || binding.Transport != "UDP" || binding.Username != "phone" {
+	if binding.Server != "192.168.77.1" || binding.Port != 5070 || binding.Transport != "TCP" || binding.Username != "phone" {
 		t.Fatalf("unexpected binding: %+v", binding)
 	}
 	var document struct {
@@ -57,7 +57,7 @@ func TestYakProvisionBuildsDocumentAndQR(t *testing.T) {
 		t.Fatalf("unexpected envelope: %+v", document)
 	}
 	a := document.Account
-	if a.Name != "phone" || a.Server != "192.168.77.1" || a.Port != 5070 || a.Transport != "UDP" ||
+	if a.Name != "phone" || a.Server != "192.168.77.1" || a.Port != 5070 || a.Transport != "TCP" ||
 		a.Username != "phone" || a.Password != "test-fixture-account-value" || a.DisplayName != "phone" ||
 		a.Expires != 300 || !a.IsEnabled || !a.DisableVideo || len(a.EnabledAudioCodecs) != 1 ||
 		a.EnabledAudioCodecs[0] != "PCMU" {
@@ -76,7 +76,7 @@ func TestYakProvisionBuildsDocumentAndQR(t *testing.T) {
 func TestYakProvisionUsesAdvertisedAddress(t *testing.T) {
 	c := yakFixture()
 	c.AdvertiseIP = "192.168.77.2"
-	binding, err := YakProvision(c, "phone")
+	binding, err := YakProvision(c, "phone", "UDP")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,16 +88,19 @@ func TestYakProvisionUsesAdvertisedAddress(t *testing.T) {
 func TestYakProvisionRequiresEnabledGatewayAndAccount(t *testing.T) {
 	c := yakFixture()
 	c.Enabled = false
-	if _, err := YakProvision(c, "phone"); !errors.Is(err, ErrUnavailable) {
+	if _, err := YakProvision(c, "phone", "UDP"); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("disabled gateway error = %v", err)
 	}
 	c = yakFixture()
 	c.Accounts[0].Enabled = false
-	if _, err := YakProvision(c, "phone"); !errors.Is(err, ErrUnavailable) {
+	if _, err := YakProvision(c, "phone", "UDP"); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("disabled account error = %v", err)
 	}
 	c = yakFixture()
-	if _, err := YakProvision(c, "missing"); !errors.Is(err, ErrUnavailable) {
+	if _, err := YakProvision(c, "missing", "UDP"); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("missing account error = %v", err)
+	}
+	if _, err := YakProvision(yakFixture(), "phone", "SCTP"); !errors.Is(err, ErrInvalidTransport) {
+		t.Fatalf("invalid transport error = %v", err)
 	}
 }

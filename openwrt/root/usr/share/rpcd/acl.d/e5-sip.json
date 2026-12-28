@@ -61,7 +61,8 @@
           "history_delete",
           "history_clear",
           "yak_push_save",
-          "yak_push_clear"
+          "yak_push_clear",
+          "yak_push_test"
         ]
       }
     }

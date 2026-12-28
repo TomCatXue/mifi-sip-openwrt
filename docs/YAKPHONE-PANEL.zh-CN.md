@@ -7,11 +7,14 @@
 - 账号行的“扫描绑定”：弹窗顶部可切换 Linphone / YakPhone。
 - Clients 工具栏的“YakPhone 配置”：直接打开首个启用账号的 YakPhone 配置页。
 
-YakPhone 页面显示当前已启用账号、服务器、端口、UDP 传输和二维码，并提供：
+YakPhone 页面显示当前已启用账号、服务器、端口、UDP/TCP 传输和二维码，并提供：
 
 - “复制 JSON”：复制完整的 `yakphone.sip-account` 账号 JSON；
 - “保存 QR 图片”：保存二维码 PNG；
-- “YakPhone 自建推送”：粘贴 YakPhone 导出的推送 JSON，保存并启用或停用。
+- “重新生成”：按当前传输协议重新生成账号二维码与 JSON；
+- “YakPhone 自建推送”：粘贴 YakPhone 导出的推送 JSON，保存并启用、停用或发送测试推送。
+
+账号二维码和 JSON 在 90 秒后自动隐藏并清空，防止凭据长期停留在页面上。
 
 ## 账号二维码格式
 
@@ -33,8 +36,25 @@ YakPhone 页面显示当前已启用账号、服务器、端口、UDP 传输和�
     "displayName": "mu300",
     "expires": 300,
     "isEnabled": true,
+    "randomContactUsername": false,
+    "dtmfMode": "auto",
+    "customSIPHeaders": [],
+    "srtpMode": "none",
     "disableVideo": true,
-    "enabledAudioCodecs": ["PCMU"]
+    "enabledAudioCodecs": ["PCMU"],
+    "outboundProxy": null,
+    "outboundProxy2": null,
+    "mediaNATMode": "auto",
+    "stunServer": null,
+    "turnServer": null,
+    "turnUsername": null,
+    "turnPassword": null,
+    "forceRelayOnWifi": false,
+    "callerIDMode": "default",
+    "callerIDHeader": "p_preferred_identity",
+    "preferredIdentity": null,
+    "clientCertPEM": null,
+    "caCertPEM": null
   }
 }
 ```
@@ -80,18 +100,30 @@ endpoint。`development` 只能沿用设备上已存在的 APNs 签名密钥字�
 
 页面状态只返回 `configured`、`enabled`、`running`、`environment`、令牌尾号
 4 位和 `has_push_secret`，不返回完整令牌、push secret 或本地 API key。
+“发送测试推送”只使用本机已保存的 `http://127.0.0.1:8787/v1/call` 和 API key；
+它不读取或回显三项凭据文件，也不会调用第三方托管服务。
+
+## 来电推送与重绑定
+
+- 账号启用来电推送后，蜂窝电话处于振铃状态时即发送通话唤醒，不因残留的旧 SIP
+  注册绑定而跳过；同一蜂窝呼叫只推送一次。
+- SIP 客户端在来电响铃期间首次注册，或注册地址/传输协议发生变化时，网关会取消
+  旧 INVITE，向新地址重新发送 INVITE，并在客户端应答后更新 RTP peer 地址。
+- 客户端以 SIP `486` 或 `603` 拒接时，网关将拒接同步到蜂窝来电，并抑制同一条
+  已拒接呼叫被再次投递；后续新的蜂窝来电不受影响。
 
 ## RPC 与测试
 
-- `yak_provision`：由 LuCI ACL 写权限控制，返回账号 JSON、PNG data URL 和连接元数据。
+- `yak_provision`：由 LuCI ACL 写权限控制，接收 `username` 和 `transport`，返回账号 JSON、PNG data URL 和连接元数据。
 - `yak_push_get`：读权限，返回脱敏配置与本地服务状态。
 - `yak_push_save`：写权限，校验并原子保存三份配置，随后重启与健康检查。
 - `yak_push_clear`：写权限，幂等停用网关推送。
+- `yak_push_test`：写权限，经已保存的本机 API key 发送一次测试来电推送。
 
 离线测试覆盖二维码 JSON/PNG、禁用账号或网关拒绝生成、推送字段校验、保留
 已有 API key/展示字段、文件权限、脱敏查询、开发环境签名键边界、重启失败回滚、
-幂等停用以及 LuCI 平台切换、复制 JSON 和错误保留输入。真实 YakPhone 扫码
-与自建推送送达仍需在手机端确认。
+幂等停用、UDP/TCP 重新生成、90 秒自动隐藏、测试推送、来电重注册重发 INVITE、
+RTP peer 更新和 SIP 拒接传递，以及 LuCI 平台切换、复制 JSON 和错误保留输入。
 
 ## 实机部署记录（2026-12-28）
 

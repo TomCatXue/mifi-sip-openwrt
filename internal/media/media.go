@@ -113,6 +113,12 @@ func (u Unavailable) Reserve(context.Context, int, net.IP) (Stream, error) {
 }
 func (s *RTPSession) SetPeer(offer Offer) {
 	s.mu.Lock()
+	// ParseSDP pins the offer to the verified SIP response endpoint. When an
+	// incoming call is re-offered after registration, its address can change
+	// after this RTP socket was reserved.
+	if offer.Address != nil && offer.Address.IP.To4() != nil {
+		s.peerIP = append(net.IP(nil), offer.Address.IP...)
+	}
 	s.remote = offer.Address
 	s.remoteLearned = false
 	s.telephoneEventPT = offer.TelephoneEvent

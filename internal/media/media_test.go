@@ -31,6 +31,47 @@ func TestNamedPCMResolutionDoesNotUseStockDeviceNumber(t *testing.T) {
 		t.Fatal(play, capture, err)
 	}
 }
+func TestRTPAllowsNewSignalingIPAndDropsOldIP(t *testing.T) {
+	oldIP, newIP := net.ParseIP("127.0.0.1"), net.ParseIP("127.0.0.2")
+	session, err := NewBoundRTPSession(oldIP, oldIP, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	client := func(ip net.IP) *net.UDPConn {
+		t.Helper()
+		conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: ip})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		return conn
+	}
+	old, current := client(oldIP), client(newIP)
+	address := current.LocalAddr().(*net.UDPAddr)
+	offer, err := ParseSDP(SDP(oldIP.String(), address.Port, 101), newIP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.SetPeer(offer)
+	destination := &net.UDPAddr{IP: oldIP, Port: session.Port()}
+	if _, err := old.WriteToUDP(append([]byte{0x80}, make([]byte, 12)...), destination); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-session.FromClient:
+		t.Fatal("previous client IP was accepted")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if _, err := current.WriteToUDP(append([]byte{0x80}, make([]byte, 12)...), destination); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-session.FromClient:
+	case <-time.After(time.Second):
+		t.Fatal("new signaling IP was rejected")
+	}
+}
 func TestRTPDuplexAndTelephoneEventDedup(t *testing.T) {
 	peer := net.ParseIP("127.0.0.1")
 	session, err := NewBoundRTPSession(peer, peer, 0, 0)

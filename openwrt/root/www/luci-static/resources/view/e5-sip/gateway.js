@@ -17,10 +17,11 @@ methods.account = rpc.declare({object:'e5-sip', method:'account', params:['usern
 });
 methods.service = rpc.declare({object:'e5-sip', method:'service', params:['action']});
 methods.provision = rpc.declare({object:'e5-sip', method:'provision', params:['username','origin','companion']});
-methods.yakProvision = rpc.declare({object:'e5-sip', method:'yak_provision', params:['username']});
+methods.yakProvision = rpc.declare({object:'e5-sip', method:'yak_provision', params:['username','transport']});
 methods.yakPushGet = rpc.declare({object:'e5-sip', method:'yak_push_get'});
 methods.yakPushSave = rpc.declare({object:'e5-sip', method:'yak_push_save', params:['payload']});
 methods.yakPushClear = rpc.declare({object:'e5-sip', method:'yak_push_clear'});
+methods.yakPushTest = rpc.declare({object:'e5-sip', method:'yak_push_test'});
 
 var errors = {
     invalid_listen_address:_('Enter a LAN IPv4 address and port.'),
@@ -45,9 +46,13 @@ var errors = {
     invalid_yak_environment:_('Use production or development as the YakPhone environment.'),
     invalid_yak_topic:_('The YakPhone topic must be com.yakteam.phone.voip.'),
     invalid_yak_endpoint:_('The endpoint does not match the selected YakPhone environment.'),
+    invalid_yak_transport:_('Select UDP or TCP.'),
     yak_development_keys_required:_('Development builds require APNs signing keys already configured on the device.'),
     yak_push_unavailable:_('The YakPhone push configuration could not be saved.'),
     yak_push_restart_failed:_('The YakPhone push service did not restart. The previous configuration was restored.'),
+    yak_push_not_configured:_('Save a complete YakPhone push configuration before sending a test push.'),
+    yak_push_failed:_('Could not reach the YakPhone push service.'),
+    yak_push_rejected:_('The YakPhone push service rejected the test notification.'),
     gateway_restart_failed:_('The gateway did not restart. Check the service and try again.')
 };
 var yakPushPlaceholder='{\n  "alert_token": "…",\n  "endpoint": "https://api.push.apple.com",\n  "environment": "production",\n  "push_secret": "…",\n  "token": "…",\n  "topic": "com.yakteam.phone.voip"\n}';
@@ -196,22 +201,63 @@ return view.extend({
         if(!account)return this.notify(_('Enable an account before configuring YakPhone.'),true);
         return this.openYakSetup(account);
     },
-    openYakSetup:function(account,prefill,initialError) {
-        var self=this;this.binding=null;
-        return this.busy(_('Generating YakPhone code…'),function(){return methods.yakProvision(account.username);}).then(function(code){
-            var jsonNode=E('textarea',{class:'e5sip-yak-code',readonly:true,rows:'12','aria-label':_('YakPhone SIP account JSON')},code.json);jsonNode.value=code.json;
+    openYakSetup:function(account,prefill,initialError,initialTransport) {
+        var self=this,transportName=(initialTransport||'UDP').toUpperCase();this.binding=null;
+        return this.busy(_('Generating YakPhone code…'),function(){return methods.yakProvision(account.username,transportName);}).then(function(code){
+            var transport=E('select',{'aria-label':_('Transport')},['UDP','TCP'].map(function(name){return E('option',{value:name},name);}));transport.value=transportName;
+            var qrImage=E('div',{class:'e5sip-qr-slot'});
+            var qrMeta=E('div',{class:'e5sip-qr-meta'});
+            var detailsNode=E('dl',{class:'e5sip-details e5sip-yak-details'});
+            var jsonNode=E('textarea',{class:'e5sip-yak-code',readonly:true,rows:'12','aria-label':_('YakPhone SIP account JSON')});
             var payloadNode=E('textarea',{class:'e5sip-yak-code',rows:'10',spellcheck:'false',placeholder:yakPushPlaceholder,'aria-label':_('YakPhone push configuration JSON')},'');payloadNode.value=prefill||'';
             var pushStatus=E('div',{class:'e5sip-yak-push-status'},[E('span',{class:'spinning'}),_('Loading push status…')]);
             var actionError=E('div');
             if(initialError)dom.content(actionError,[E('div',{class:'e5sip-notice warn',role:'alert'},initialError)]);
-            var lastStatus=null;
+            var lastStatus=null,bindingTimer=null,bindingBusy=false;
             var saveButton=button(_('Save and enable'),function(){return runPush('save');},true);
             var disableButton=button(_('Disable push'),function(){return runPush('clear');});
-            var closeButton=button(_('Close'),function(){self.binding=null;ui.hideModal();},true);
-            disableButton.disabled=true;
+            var testButton=button(_('Send test push'),function(){return runTest();});
+            var regenerateButton=button(_('Generate again'),function(){return generateBinding();});
+            var closeButton=button(_('Close'),function(){clearBindingTimer();self.binding=null;ui.hideModal();},true);
+            disableButton.disabled=true;testButton.disabled=true;
             var enabledAccounts=(self.cfg.accounts||[]).filter(function(a){return a.enabled;});
             var accountPicker=enabledAccounts.length>1?E('select',{'aria-label':_('Account')},enabledAccounts.map(function(a){return E('option',{value:a.username},self.accountLabel(a.sim)+' · '+a.username);})):null;
-            if(accountPicker){accountPicker.value=account.username;accountPicker.addEventListener('change',function(){var next=enabledAccounts.filter(function(a){return a.username===accountPicker.value;})[0];if(next)return self.openYakSetup(next,payloadNode.value,initialError);});}
+            function clearBindingTimer() {
+                if(bindingTimer){clearTimeout(bindingTimer);bindingTimer=null;}
+            }
+            function expireBinding() {
+                clearBindingTimer();dom.content(jsonNode,'');jsonNode.value='';
+                dom.content(qrImage,[E('div',{class:'e5sip-qr-placeholder','aria-hidden':'true'},_('QR code'))]);
+                dom.content(qrMeta,[E('span',{},_('The QR code is hidden. Generate it again to scan.'))]);
+            }
+            function renderBinding(next) {
+                transport.value=next.transport;
+                transportName=next.transport;
+                dom.content(jsonNode,next.json);
+                jsonNode.value=next.json;
+                dom.content(qrImage,[E('img',{class:'e5sip-qr',src:next.png,alt:_('YakPhone account QR code'),width:320,height:320})]);
+                dom.content(qrMeta,[E('a',{class:'e5sip-qr-save',href:next.png,download:'yakphone-sip-account.png'},_('Save QR image')),E('span',{class:'e5sip-muted'},_('Hidden after 90 seconds'))]);
+                dom.content(detailsNode,[detail(_('Server'),next.server),detail(_('Port'),String(next.port)),detail(_('Transport'),next.transport),detail(_('Account'),next.username)]);
+                clearBindingTimer();
+                bindingTimer=setTimeout(expireBinding,90000);
+                if(bindingTimer&&typeof bindingTimer.unref==='function')bindingTimer.unref();
+            }
+            function generateBinding() {
+                if(bindingBusy||self.working)return;
+                bindingBusy=true;clearBindingTimer();
+                dom.content(actionError,[]);
+                dom.content(qrMeta,[E('span',{class:'spinning'}),_('Please wait…')]);
+                transport.disabled=true;regenerateButton.disabled=true;
+                return methods.yakProvision(account.username,transport.value).then(checked).then(function(next){
+                    bindingBusy=false;transport.disabled=false;regenerateButton.disabled=false;renderBinding(next);
+                }).catch(function(err){
+                    bindingBusy=false;transport.disabled=false;regenerateButton.disabled=false;
+                    dom.content(qrMeta,[]);
+                    dom.content(actionError,[E('div',{class:'e5sip-notice warn',role:'alert'},err.message||_('The operation could not be completed.'))]);
+                });
+            }
+            transport.addEventListener('change',generateBinding);
+            if(accountPicker){accountPicker.value=account.username;accountPicker.addEventListener('change',function(){var next=enabledAccounts.filter(function(a){return a.username===accountPicker.value;})[0];if(next){clearBindingTimer();self.openYakSetup(next,payloadNode.value,initialError,transport.value);}});}
             function renderStatus(status) {
                 lastStatus=status;
                 if(!status){dom.content(pushStatus,_('Cannot load YakPhone push status.'));return;}
@@ -223,28 +269,47 @@ return view.extend({
                 if(status.enabled&&(!status.configured||!status.running))nodes.push(E('span',{class:'e5sip-muted'},_('The local push service is not responding.')));
                 dom.content(pushStatus,nodes);
             }
+            function restorePushButtons() {
+                saveButton.disabled=false;
+                disableButton.disabled=!(lastStatus&&lastStatus.enabled);
+                testButton.disabled=!(lastStatus&&lastStatus.configured&&lastStatus.enabled&&lastStatus.running);
+            }
             function loadStatus() {
-                return methods.yakPushGet().then(checked).then(function(status){renderStatus(status);disableButton.disabled=!status.enabled;}).catch(function(){renderStatus(null);disableButton.disabled=true;});
+                return methods.yakPushGet().then(checked).then(function(status){renderStatus(status);disableButton.disabled=!status.enabled;testButton.disabled=!(status.configured&&status.enabled&&status.running);}).catch(function(){renderStatus(null);disableButton.disabled=true;testButton.disabled=true;});
             }
             function runPush(mode,confirmed) {
-                if(self.working)return;
+                if(self.working||bindingBusy)return;
                 var payload=payloadNode.value.trim();
                 if(mode==='save'&&!payload){dom.content(actionError,[E('div',{class:'e5sip-notice warn',role:'alert'},errors.invalid_yak_push_payload)]);return;}
                 if(!confirmed&&self.status&&self.status.bridge){showModal(_('Restart gateway'),[E('div',{class:'e5sip-dialog'},[E('p',{},_('There is an active gateway call. This action will end it and temporarily disconnect clients.')),E('div',{class:'e5sip-dialog-footer'},[button(_('Cancel'),ui.hideModal),button(_('Continue'),function(){return runPush(mode,true);},true)])])]);return;}
-                dom.content(actionError,[]);self.working=true;saveButton.disabled=true;disableButton.disabled=true;closeButton.disabled=true;if(accountPicker)accountPicker.disabled=true;
+                dom.content(actionError,[]);self.working=true;saveButton.disabled=true;disableButton.disabled=true;testButton.disabled=true;closeButton.disabled=true;transport.disabled=true;regenerateButton.disabled=true;if(accountPicker)accountPicker.disabled=true;
                 dom.content(pushStatus,[E('span',{class:'spinning'}),mode==='save'?_('Saving push configuration…'):_('Disabling push…')]);
                 return Promise.resolve().then(function(){return mode==='save'?methods.yakPushSave(payload):methods.yakPushClear();}).then(checked).then(function(){
-                    self.working=false;ui.hideModal();
+                    self.working=false;clearBindingTimer();ui.hideModal();
                     self.notify(mode==='save'?_('YakPhone push configuration saved.'):_('YakPhone push disabled.'));
                     self.refresh().catch(function(){});
                 }).catch(function(err){
                     self.working=false;
-                    if(confirmed){ui.hideModal();return self.openYakSetup(account,mode==='save'?payload:'',err.message||_('The operation could not be completed.'));}
-                    saveButton.disabled=false;disableButton.disabled=!(lastStatus&&lastStatus.enabled);closeButton.disabled=false;if(accountPicker)accountPicker.disabled=false;
+                    if(confirmed){clearBindingTimer();ui.hideModal();return self.openYakSetup(account,mode==='save'?payload:'',err.message||_('The operation could not be completed.'),transport.value);}
+                    restorePushButtons();closeButton.disabled=false;transport.disabled=false;regenerateButton.disabled=false;if(accountPicker)accountPicker.disabled=false;
                     renderStatus(lastStatus);
                     dom.content(actionError,[E('div',{class:'e5sip-notice warn',role:'alert'},err.message||_('The operation could not be completed.'))]);
                 });
             }
+            function runTest() {
+                if(self.working||bindingBusy)return;
+                dom.content(actionError,[]);self.working=true;saveButton.disabled=true;disableButton.disabled=true;testButton.disabled=true;closeButton.disabled=true;transport.disabled=true;regenerateButton.disabled=true;if(accountPicker)accountPicker.disabled=true;
+                dom.content(pushStatus,[E('span',{class:'spinning'}),_('Sending test push…')]);
+                return methods.yakPushTest().then(checked).then(function(){
+                    self.working=false;restorePushButtons();closeButton.disabled=false;transport.disabled=false;regenerateButton.disabled=false;if(accountPicker)accountPicker.disabled=false;
+                    renderStatus(lastStatus);self.notify(_('The self-hosted service accepted the test notification.'));
+                }).catch(function(err){
+                    self.working=false;restorePushButtons();closeButton.disabled=false;transport.disabled=false;regenerateButton.disabled=false;if(accountPicker)accountPicker.disabled=false;
+                    renderStatus(lastStatus);
+                    dom.content(actionError,[E('div',{class:'e5sip-notice warn',role:'alert'},err.message||_('The operation could not be completed.'))]);
+                });
+            }
+            renderBinding(code);
             showModal(_('Connect YakPhone'),[E('div',{class:'e5sip-bind e5sip-yak'},[
                 E('section',{class:'e5sip-bind-accounts'},[
                     self.clientTabs(account,'yak'),
@@ -252,21 +317,22 @@ return view.extend({
                     accountPicker?field(_('Account'),accountPicker,_('Choose the account for this YakPhone code.')):''
                 ]),
                 E('div',{class:'e5sip-bind-main'},[
-                    E('div',{class:'e5sip-qr-column'},[E('img',{class:'e5sip-qr',src:code.png,alt:_('YakPhone account QR code'),width:320,height:320}),E('div',{class:'e5sip-qr-meta'},[E('a',{class:'e5sip-qr-save',href:code.png,download:'yakphone-sip-account.png'},_('Save QR image'))])]),
+                    E('div',{class:'e5sip-qr-column'},[qrImage,qrMeta]),
                     E('div',{class:'e5sip-bind-guide'},[E('h3',{},_('Connect YakPhone')),E('ol',{},[E('li',{},_('Open YakPhone and add a SIP account.')),E('li',{},_('Scan this QR code, or copy the account JSON below.')),E('li',{},_('Wait for the account to register, then test a call and SMS.'))]),E('p',{class:'e5sip-muted'},_('This QR code and JSON contain the SIP credentials. Share them only with the trusted device.'))])
                 ]),
-                E('div',{class:'e5sip-bind-link'},[E('div',{class:'e5sip-bind-link-title'},[E('label',{class:'e5sip-label'},_('Account JSON'))]),jsonNode,E('div',{class:'e5sip-actions'},[button(_('Copy JSON'),function(){return self.copy(code.json);})])]),
-                E('dl',{class:'e5sip-details e5sip-yak-details'},[detail(_('Server'),code.server),detail(_('Port'),String(code.port)),detail(_('Transport'),code.transport),detail(_('Account'),code.username)]),
+                E('div',{class:'e5sip-bind-link'},[E('div',{class:'e5sip-bind-link-title'},[E('label',{class:'e5sip-label'},_('Account JSON'))]),jsonNode,E('div',{class:'e5sip-actions'},[button(_('Copy JSON'),function(){return self.copy(jsonNode.value);})])]),
+                E('div',{class:'e5sip-fields'},[field(_('Transport'),transport)]),
+                detailsNode,
                 E('section',{class:'e5sip-yak-push'},[
                     E('div',{class:'e5sip-heading'},[E('h3',{},_('YakPhone self-hosted push'))]),
                     E('p',{class:'e5sip-muted'},_('Paste the JSON exported by YakPhone. Push credentials are stored only on this device.')),
                     pushStatus,
                     field(_('Push configuration JSON'),payloadNode,_('Existing tokens and push secrets are never shown again.')),
                     E('p',{class:'e5sip-muted'},_('Saving or disabling push restarts the SIP gateway. Active calls may end.')),
-                    E('div',{class:'e5sip-actions'},[saveButton,disableButton]),
+                    E('div',{class:'e5sip-actions'},[saveButton,disableButton,testButton]),
                     actionError
                 ])
-            ]),E('div',{class:'e5sip-dialog-footer'},[closeButton])]);
+            ]),E('div',{class:'e5sip-dialog-footer'},[regenerateButton,closeButton])]);
             loadStatus();
         }).catch(function(){});
     },

@@ -216,6 +216,8 @@ func (s Service) Invoke(method string, raw json.RawMessage) (any, error) {
 		return s.yakPushSave(raw)
 	case "yak_push_clear":
 		return s.yakPushClear()
+	case "yak_push_test":
+		return s.yakPushTest()
 	}
 	store := provision.Default()
 	if s.Provision != nil {

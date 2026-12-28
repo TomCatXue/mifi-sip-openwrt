@@ -239,6 +239,7 @@
 .e5sip-bind-main {display:grid;grid-template-columns:216px minmax(0,1fr);align-items:center;gap:24px;min-width:0}
 .e5sip-qr-column {text-align:center;min-width:0}
 .e5sip-qr {display:block;width:100%;max-width:216px;height:auto;border:1px solid #e4e7eb;border-radius:8px;background:#fff;margin:0 auto 10px}
+.e5sip-qr-placeholder {display:grid;place-items:center;width:100%;max-width:216px;aspect-ratio:1;margin:0 auto 10px;border:1px dashed var(--sip-line);border-radius:8px;background:var(--sip-soft);color:var(--sip-muted)}
 .e5sip-qr-meta {display:flex;align-items:center;justify-content:center;gap:4px 10px;flex-wrap:wrap;font-size:11px;font-weight:400;color:var(--sip-muted);font-variant-numeric:tabular-nums}
 .e5sip-qr-meta>p {margin:0;font-weight:400}
 .e5sip-qr-save {display:inline-flex;align-items:center;min-height:30px;padding:3px 0;color:var(--sip-accent);font-size:12px;text-decoration:none}

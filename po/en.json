@@ -638,5 +638,15 @@
   "YakPhone self-hosted push": "YakPhone self-hosted push",
   "YakPhone setup": "YakPhone setup",
   "Your device slots, connected to Linphone or YakPhone.": "Your device slots, connected to Linphone or YakPhone.",
-  "Choose the account for this YakPhone code.": "Choose the account for this YakPhone code."
+  "Choose the account for this YakPhone code.": "Choose the account for this YakPhone code.",
+  "Send test push": "Send test push",
+  "Sending test push…": "Sending test push…",
+  "The self-hosted service accepted the test notification.": "The self-hosted service accepted the test notification.",
+  "The QR code is hidden. Generate it again to scan.": "The QR code is hidden. Generate it again to scan.",
+  "Hidden after 90 seconds": "Hidden after 90 seconds",
+  "QR code": "QR code",
+  "Select UDP or TCP.": "Select UDP or TCP.",
+  "Save a complete YakPhone push configuration before sending a test push.": "Save a complete YakPhone push configuration before sending a test push.",
+  "Could not reach the YakPhone push service.": "Could not reach the YakPhone push service.",
+  "The YakPhone push service rejected the test notification.": "The YakPhone push service rejected the test notification."
 }

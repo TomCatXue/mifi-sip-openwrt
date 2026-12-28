@@ -10,7 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,8 +46,22 @@ var (
 	yakDevelopmentRequired = errors.New("yak_development_keys_required")
 	yakPushUnavailable     = errors.New("yak_push_unavailable")
 	yakPushRestartFailed   = errors.New("yak_push_restart_failed")
+	yakPushNotConfigured   = errors.New("yak_push_not_configured")
+	yakPushFailed          = errors.New("yak_push_failed")
+	yakPushRejected        = errors.New("yak_push_rejected")
 	gatewayRestartFailed   = errors.New("gateway_restart_failed")
 	yakPushHealthClient    = &http.Client{Timeout: time.Second, Transport: &http.Transport{Proxy: nil}}
+	yakPushTestClient      = func() *http.Client {
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.Proxy = nil
+		return &http.Client{
+			Timeout:   12 * time.Second,
+			Transport: transport,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
+	}()
 )
 
 type YakPushStatus struct {
@@ -90,19 +106,79 @@ type fileSnapshot struct {
 
 func (s Service) yakProvision(cfg config.Config, raw json.RawMessage) (any, error) {
 	var request struct {
-		Username string `json:"username"`
+		Username  string `json:"username"`
+		Transport string `json:"transport"`
 	}
 	if json.Unmarshal(raw, &request) != nil || strings.TrimSpace(request.Username) == "" {
 		return nil, errors.New("invalid_request")
 	}
-	binding, err := provision.YakProvision(cfg, strings.TrimSpace(request.Username))
+	binding, err := provision.YakProvision(cfg, strings.TrimSpace(request.Username), request.Transport)
 	if errors.Is(err, provision.ErrUnavailable) {
 		return nil, errors.New("provisioning_unavailable")
+	}
+	if errors.Is(err, provision.ErrInvalidTransport) {
+		return nil, errors.New("invalid_yak_transport")
 	}
 	if err != nil {
 		return nil, err
 	}
 	return binding, nil
+}
+
+func validYakGatewayPushURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "/v1/call" {
+		return false
+	}
+	if u.Scheme == "https" {
+		return true
+	}
+	if u.Scheme != "http" {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return ip != nil && ip.IsLoopback()
+}
+
+func (s Service) yakPushTest() (any, error) {
+	_, _, _, pushPath := s.yakPaths()
+	push, exists, err := readGatewayPush(pushPath)
+	if err != nil || !exists || !push.Enabled || !validYakGatewayPushURL(push.URL) || !validYakAPIKey(push.APIKey) {
+		return nil, yakPushNotConfigured
+	}
+	id := make([]byte, 16)
+	if _, err := rand.Read(id); err != nil {
+		return nil, yakPushFailed
+	}
+	body, err := json.Marshal(map[string]string{
+		"call_id":     "test-" + hex.EncodeToString(id),
+		"caller_uri":  "sip:test@local.invalid",
+		"caller_name": "YakPhone test",
+	})
+	if err != nil {
+		return nil, yakPushFailed
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, push.URL, bytes.NewReader(body))
+	if err != nil {
+		return nil, yakPushNotConfigured
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+push.APIKey)
+	response, err := yakPushTestClient.Do(request)
+	if err != nil {
+		return nil, yakPushFailed
+	}
+	defer response.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
+	if response.StatusCode >= 400 && response.StatusCode < 500 {
+		return nil, yakPushRejected
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return nil, yakPushFailed
+	}
+	return map[string]any{"ok": true, "provider": "self_hosted"}, nil
 }
 
 func (s Service) yakPaths() (dir, configPath, serverPath, pushPath string) {

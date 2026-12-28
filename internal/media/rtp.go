@@ -111,14 +111,15 @@ func (s *RTPSession) readLoop() {
 			}
 			return
 		}
-		if len(s.peerIP) > 0 && !s.peerIP.Equal(addr.IP) {
-			continue
-		}
 		payloadType, timestamp, ssrc, payload, ok := parseRTPPacket(buf[:n])
 		if !ok {
 			continue
 		}
 		s.mu.Lock()
+		if len(s.peerIP) > 0 && !s.peerIP.Equal(addr.IP) {
+			s.mu.Unlock()
+			continue
+		}
 		if payloadType != payloadPCMU && payloadType != s.telephoneEventPT {
 			s.mu.Unlock()
 			continue

@@ -6,9 +6,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kanoqwq/e5-sip-gateway/internal/config"
@@ -68,7 +72,7 @@ func yakTestService(t *testing.T) (Service, *[]string) {
 
 func TestYakProvisionRPCReturnsAccountAndQR(t *testing.T) {
 	s, _ := yakTestService(t)
-	result, err := s.Invoke("yak_provision", json.RawMessage(`{"username":"phone","ubus_rpc_session":"fixture"}`))
+	result, err := s.Invoke("yak_provision", json.RawMessage(`{"username":"phone","transport":"TCP","ubus_rpc_session":"fixture"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,17 +80,26 @@ func TestYakProvisionRPCReturnsAccountAndQR(t *testing.T) {
 	if !ok {
 		t.Fatalf("result type = %T", result)
 	}
-	if binding.Server != "192.168.77.1" || binding.Port != 5060 || binding.Transport != "UDP" || binding.Username != "phone" {
+	if binding.Server != "192.168.77.1" || binding.Port != 5060 || binding.Transport != "TCP" || binding.Username != "phone" {
 		t.Fatalf("unexpected binding: %+v", binding)
 	}
 	var document struct {
 		Type    string `json:"type"`
 		Version int    `json:"version"`
 		Account struct {
-			Username string `json:"username"`
-			Password string `json:"password"`
-			Server   string `json:"server"`
-			Port     int    `json:"port"`
+			Username              string   `json:"username"`
+			Password              string   `json:"password"`
+			Server                string   `json:"server"`
+			Port                  int      `json:"port"`
+			Transport             string   `json:"transport"`
+			RandomContactUsername bool     `json:"randomContactUsername"`
+			DTMFMode              string   `json:"dtmfMode"`
+			CustomSIPHeaders      []string `json:"customSIPHeaders"`
+			SRTPMode              string   `json:"srtpMode"`
+			MediaNATMode          string   `json:"mediaNATMode"`
+			CallerIDMode          string   `json:"callerIDMode"`
+			CallerIDHeader        string   `json:"callerIDHeader"`
+			OutboundProxy         *string  `json:"outboundProxy"`
 		} `json:"account"`
 	}
 	if err := json.Unmarshal([]byte(binding.JSON), &document); err != nil {
@@ -94,7 +107,12 @@ func TestYakProvisionRPCReturnsAccountAndQR(t *testing.T) {
 	}
 	if document.Type != "yakphone.sip-account" || document.Version != 1 ||
 		document.Account.Username != "phone" || document.Account.Password == "" ||
-		document.Account.Server != "192.168.77.1" || document.Account.Port != 5060 {
+		document.Account.Server != "192.168.77.1" || document.Account.Port != 5060 ||
+		document.Account.Transport != "TCP" || document.Account.RandomContactUsername ||
+		document.Account.DTMFMode != "auto" || document.Account.CustomSIPHeaders == nil ||
+		document.Account.SRTPMode != "none" || document.Account.MediaNATMode != "auto" ||
+		document.Account.CallerIDMode != "default" || document.Account.CallerIDHeader != "p_preferred_identity" ||
+		document.Account.OutboundProxy != nil {
 		t.Fatalf("unexpected account document: %+v", document)
 	}
 	if !strings.HasPrefix(binding.PNG, "data:image/png;base64,") {
@@ -102,6 +120,9 @@ func TestYakProvisionRPCReturnsAccountAndQR(t *testing.T) {
 	}
 	if _, err := s.Invoke("yak_provision", json.RawMessage(`{"username":"missing"}`)); err == nil || err.Error() != "provisioning_unavailable" {
 		t.Fatalf("missing account error = %v", err)
+	}
+	if _, err := s.Invoke("yak_provision", json.RawMessage(`{"username":"phone","transport":"SCTP"}`)); err == nil || err.Error() != "invalid_yak_transport" {
+		t.Fatalf("invalid transport error = %v", err)
 	}
 }
 
@@ -297,5 +318,76 @@ func TestYakPushRestartFailureRollsBackFiles(t *testing.T) {
 		if err != nil || !bytes.Equal(got, want) {
 			t.Fatalf("rollback mismatch for %s: %q err=%v", path, got, err)
 		}
+	}
+}
+
+func TestYakPushTestUsesSavedLocalServer(t *testing.T) {
+	s, _ := yakTestService(t)
+	_, _, _, pushPath := s.yakPaths()
+	if err := os.MkdirAll(filepath.Dir(pushPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	type capturedRequest struct {
+		path, authorization string
+		body                map[string]string
+	}
+	requests := make(chan capturedRequest, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		body := map[string]string{}
+		_ = json.Unmarshal(raw, &body)
+		requests <- capturedRequest{path: r.URL.Path, authorization: r.Header.Get("Authorization"), body: body}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"status":200,"reason":"accepted"}`))
+	}))
+	defer server.Close()
+	apiKey := strings.Repeat("ab", 32)
+	push := gatewayPushConfig{Enabled: true, URL: server.URL + "/v1/call", APIKey: apiKey, CallerDomain: "e5.local"}
+	raw, _ := json.Marshal(push)
+	if err := os.WriteFile(pushPath, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.Invoke("yak_push_test", json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, ok := result.(map[string]any)
+	if !ok || value["ok"] != true || value["provider"] != "self_hosted" {
+		t.Fatalf("unexpected test result: %#v", result)
+	}
+	captured := <-requests
+	if captured.path != "/v1/call" || captured.authorization != "Bearer "+apiKey ||
+		captured.body["caller_uri"] != "sip:test@local.invalid" || captured.body["caller_name"] != "YakPhone test" ||
+		!strings.HasPrefix(captured.body["call_id"], "test-") {
+		t.Fatalf("unexpected push request: path=%q auth=%q body=%v", captured.path, captured.authorization, captured.body)
+	}
+}
+
+func TestYakPushTestReportsConfigurationAndUpstreamFailures(t *testing.T) {
+	s, _ := yakTestService(t)
+	_, _, _, pushPath := s.yakPaths()
+	if err := os.MkdirAll(filepath.Dir(pushPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Invoke("yak_push_test", json.RawMessage(`{}`)); err == nil || err.Error() != "yak_push_not_configured" {
+		t.Fatalf("missing config error = %v", err)
+	}
+	var status atomic.Int32
+	status.Store(http.StatusServiceUnavailable)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(int(status.Load()))
+	}))
+	defer server.Close()
+	push := gatewayPushConfig{Enabled: true, URL: server.URL + "/v1/call", APIKey: strings.Repeat("cd", 32), CallerDomain: "e5.local"}
+	raw, _ := json.Marshal(push)
+	if err := os.WriteFile(pushPath, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Invoke("yak_push_test", json.RawMessage(`{}`)); err == nil || err.Error() != "yak_push_failed" {
+		t.Fatalf("upstream failure error = %v", err)
+	}
+	status.Store(http.StatusBadRequest)
+	if _, err := s.Invoke("yak_push_test", json.RawMessage(`{}`)); err == nil || err.Error() != "yak_push_rejected" {
+		t.Fatalf("upstream rejection error = %v", err)
 	}
 }

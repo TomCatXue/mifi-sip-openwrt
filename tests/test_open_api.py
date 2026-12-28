@@ -48,11 +48,12 @@ class OpenAPI(unittest.TestCase):
             self.assertIn('"'+method+'"',main)
             self.assertIn(method,acl['read']['ubus']['e5-sip']+acl['write']['ubus']['e5-sip'])
         self.assertNotIn('api_key_create',acl['read']['ubus']['e5-sip'])
-        for method in ['yak_provision','yak_push_save','yak_push_clear']:
+        for method in ['yak_provision','yak_push_save','yak_push_clear','yak_push_test']:
             self.assertIn('"'+method+'"',main)
             self.assertIn(method,acl['write']['ubus']['e5-sip'])
         self.assertIn('yak_push_get',acl['read']['ubus']['e5-sip'])
         self.assertNotIn('yak_push_save',acl['read']['ubus']['e5-sip'])
+        self.assertNotIn('yak_push_test',acl['read']['ubus']['e5-sip'])
         self.assertIn("'__pycache__' not in p.parts",(ROOT/'tools/build.py').read_text(encoding='utf-8'))
 
     def test_client_keeps_bearer_out_of_url_and_sends_explicit_request_id(self):
