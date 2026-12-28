@@ -91,7 +91,7 @@ apk add --allow-untrusted /tmp/e5-sip-gateway-0.4.0-r26.apk
 ## 7. 使用
 
 - LuCI：`服务 → SIP 蜂窝网关`（`/cgi-bin/luci/admin/services/e5-sip`）
-- YakPhone：在 Clients 选择“YakPhone 配置”，扫描账号二维码或复制 JSON，并可直接配置自建推送；详见 [YAKPHONE-PANEL.zh-CN.md](YAKPHONE-PANEL.zh-CN.md)。当前部署为 `0.4.0-r30`（Release `mu300-apk-52298149029`）。
+- YakPhone：在 Clients 选择“YakPhone 配置”，扫描账号二维码或复制 JSON，并可直接配置自建推送；详见 [YAKPHONE-PANEL.zh-CN.md](YAKPHONE-PANEL.zh-CN.md)。当前部署为 `0.4.0-r31`（Release `mu300-apk-52333758678`）。
 - Linphone 第三方 SIP 账号：SIP 域 `192.168.77.1`，认证ID `mu300`，SIP 代理服务器 URL `sip:192.168.77.1:5060`，传输 UDP / TCP，密码 `<SIP_PASSWORD>`
 - 槽位：0 = IMEI1，1 = IMEI2；SIM 需支持语音。
 - 连 F50 的 WiFi 时可直接用 `192.168.77.1:5060`（Loon 开着时按上面的规则会走 Tailscale 绕一圈，也可关掉 Tailscale 节点直连）。
