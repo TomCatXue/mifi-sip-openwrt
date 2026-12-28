@@ -107,7 +107,7 @@ func TestOfflineSMSPushFailureFallsBackToSIP(t *testing.T) {
 	}
 }
 
-func TestOnlineSMSDoesNotSendPush(t *testing.T) {
+func TestOnlineSMSPushSuccessSuppressesSIPDelivery(t *testing.T) {
 	s := server(t)
 	s.Config.Accounts[0].Incoming = true
 	if err := s.OpenInbox(filepath.Join(t.TempDir(), "queue.json")); err != nil {
@@ -122,15 +122,17 @@ func TestOnlineSMSDoesNotSendPush(t *testing.T) {
 		return true
 	}
 	s.ObserveSMS([]e5.SMS{{ID: 4, Direction: "in", Card: 1, Number: "123456", Text: "online message"}})
-	message := sentMessage(t, sent, func(message *sip.Message) bool { return message.Method == "MESSAGE" })
-	if string(message.Body) != "online message" {
-		t.Fatalf("unexpected SMS body: %q", string(message.Body))
-	}
 	select {
 	case <-pushed:
-		t.Fatal("online SMS was also sent to APNs")
-	case <-time.After(150 * time.Millisecond):
+	case <-time.After(time.Second):
+		t.Fatal("online SMS did not trigger APNs")
 	}
+	until(t, func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return len(s.queue.state.Pending) == 0
+	})
+	assertNoSMSMessage(t, sent, 250*time.Millisecond)
 }
 
 func TestQueuedSMSWaitsForRegistrationResponse(t *testing.T) {

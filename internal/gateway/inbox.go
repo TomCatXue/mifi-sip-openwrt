@@ -126,13 +126,10 @@ func (s *Server) ObserveSMS(messages []e5.SMS) {
 		if !q.state.Seeded || m.Direction != "in" {
 			continue
 		}
-		matched, online := false, false
+		matched := false
 		ids := []string{}
 		for _, a := range s.Config.Accounts {
 			if a.Enabled && a.Incoming && a.SIM == m.Card {
-				if r, ok := s.bindings[a.Username]; ok && now.Before(r.Expires) && r.SIM == m.Card {
-					online = true
-				}
 				// Do not drop an unacknowledged message to make room. The source inbox
 				// remains authoritative and will be rescanned after space is available.
 				if len(next.Pending) >= 2048 {
@@ -145,7 +142,7 @@ func (s *Server) ObserveSMS(messages []e5.SMS) {
 				matched = true
 			}
 		}
-		if matched && !online && s.PushSMS != nil {
+		if matched && s.PushSMS != nil {
 			key := fmt.Sprintf("%d:%d", m.Card, m.ID)
 			if !s.pushedSMS[key] {
 				pushJobs = append(pushJobs, smsPushJob{Key: key, IDs: ids, Number: m.Number, Text: m.Text})
@@ -295,7 +292,7 @@ func (s *Server) rebindSMSLocked(user, endpoint, transport string) {
 func (s *Server) transmitSMS(out *outgoingSMS) {
 	data := out.Message.Bytes()
 	s.emit(data, out.Endpoint, out.Transport)
-	delay := 500 * time.Millisecond
+	delay := time.Second
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	deadline := time.Now().Add(32 * time.Second)
