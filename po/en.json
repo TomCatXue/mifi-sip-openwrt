@@ -648,5 +648,10 @@
   "Select UDP or TCP.": "Select UDP or TCP.",
   "Save a complete YakPhone push configuration before sending a test push.": "Save a complete YakPhone push configuration before sending a test push.",
   "Could not reach the YakPhone push service.": "Could not reach the YakPhone push service.",
-  "The YakPhone push service rejected the test notification.": "The YakPhone push service rejected the test notification."
+  "The YakPhone push service rejected the test notification.": "The YakPhone push service rejected the test notification.",
+  "Send wake test": "Send wake test",
+  "Sending wake test…": "Sending wake test…",
+  "Wake test accepted. Answering still requires a real incoming call.": "Wake test accepted. Answering still requires a real incoming call.",
+  "Save a complete YakPhone push configuration before sending a wake test.": "Save a complete YakPhone push configuration before sending a wake test.",
+  "This only verifies push wake-up and SIP registration. It does not create a callable SIP call; use a real incoming call to test answering.": "This only verifies push wake-up and SIP registration. It does not create a callable SIP call; use a real incoming call to test answering."
 }

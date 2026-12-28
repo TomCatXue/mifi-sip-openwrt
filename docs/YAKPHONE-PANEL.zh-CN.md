@@ -12,7 +12,7 @@ YakPhone 页面显示当前已启用账号、服务器、端口、UDP/TCP 传输
 - “复制 JSON”：复制完整的 `yakphone.sip-account` 账号 JSON；
 - “保存 QR 图片”：保存二维码 PNG；
 - “重新生成”：按当前传输协议重新生成账号二维码与 JSON；
-- “YakPhone 自建推送”：粘贴 YakPhone 导出的推送 JSON，保存并启用、停用或发送测试推送。
+- “YakPhone 自建推送”：粘贴 YakPhone 导出的推送 JSON，保存并启用、停用或发送唤醒测试。
 
 账号二维码和 JSON 从 90 秒开始逐秒倒计时，归零后自动隐藏并清空，防止凭据长期
 停留在页面上。
@@ -101,8 +101,10 @@ endpoint。`development` 只能沿用设备上已存在的 APNs 签名密钥字�
 
 页面状态只返回 `configured`、`enabled`、`running`、`environment`、令牌尾号
 4 位和 `has_push_secret`，不返回完整令牌、push secret 或本地 API key。
-“发送测试推送”只使用本机已保存的 `http://127.0.0.1:8787/v1/call` 和 API key；
+“发送唤醒测试”只使用本机已保存的 `http://127.0.0.1:8787/v1/call` 和 API key；
 它不读取或回显三项凭据文件，也不会调用第三方托管服务。
+该操作只验证 VoIP 推送唤醒和 SIP 注册，不会创建可接通的 SIP 来电或真实蜂窝来电；
+测试接听必须从另一部手机实际拨打 F50 的 SIM 卡。
 
 ## 来电推送与重绑定
 
@@ -123,7 +125,7 @@ endpoint。`development` 只能沿用设备上已存在的 APNs 签名密钥字�
 
 离线测试覆盖二维码 JSON/PNG、禁用账号或网关拒绝生成、推送字段校验、保留
 已有 API key/展示字段、文件权限、脱敏查询、开发环境签名键边界、重启失败回滚、
-幂等停用、UDP/TCP 重新生成、90 秒自动隐藏、测试推送、来电重注册重发 INVITE、
+幂等停用、UDP/TCP 重新生成、90 秒逐秒倒计时与自动隐藏、唤醒测试、来电重注册重发 INVITE、
 RTP peer 更新和 SIP 拒接传递，以及 LuCI 平台切换、复制 JSON 和错误保留输入。
 
 ## 实机部署记录（2026-12-28）
@@ -210,7 +212,7 @@ YakPhone Push 同步转发的 APNs 请求返回 2xx；`pro-sms-delivery.json` �
 - SIP `486/603` 拒接会调用蜂窝后端的 `RejectIncoming`，并抑制同一条已拒接呼叫
   被重新投递；新的蜂窝来电不受影响。
 - YakPhone 账号 JSON 补齐 28 个字段；二维码支持 UDP/TCP 切换，90 秒后自动隐藏
-  并清空 JSON，可点击“重新生成”。新增“发送测试推送”按钮和 `yak_push_test` RPC。
+  并清空 JSON，可点击“重新生成”。新增推送唤醒测试按钮和 `yak_push_test` RPC。
 
 GitHub Actions Run `52362412719` 构建 r33 成功，Release 为
 `mu300-apk-52362412719`，产物 `e5-sip-gateway-0.4.0-r33.apk`
@@ -219,4 +221,5 @@ GitHub Actions Run `52362412719` 构建 r33 成功，Release 为
 与 Release API digest 一致。F50 已由 r32 升级至 r33，升级前后四份运行配置
 SHA-256 全部保持不变；网关、音频、语音与 YakPhone Push `/healthz` 正常。
 实机调用 `yak_provision` 验证 TCP 模式成功，返回 28 个账号字段；真实蜂窝来电
-重注册/拒接及测试推送按钮仍需后续实机复验。
+重注册/拒接及唤醒测试按钮仍需后续实机复验。r34 将按钮文案明确为“发送唤醒测试”，
+并提示该操作不会创建可接通的电话。

@@ -648,5 +648,10 @@
   "Select UDP or TCP.": "请选择 UDP 或 TCP。",
   "Save a complete YakPhone push configuration before sending a test push.": "请先保存完整的 YakPhone 推送配置，再发送测试推送。",
   "Could not reach the YakPhone push service.": "无法连接 YakPhone 推送服务。",
-  "The YakPhone push service rejected the test notification.": "YakPhone 推送服务拒绝了测试通知。"
+  "The YakPhone push service rejected the test notification.": "YakPhone 推送服务拒绝了测试通知。",
+  "Send wake test": "发送唤醒测试",
+  "Sending wake test…": "正在发送唤醒测试…",
+  "Wake test accepted. Answering still requires a real incoming call.": "唤醒测试已送达；接听仍需真实来电。",
+  "Save a complete YakPhone push configuration before sending a wake test.": "请先保存完整的 YakPhone 推送配置，再发送唤醒测试。",
+  "This only verifies push wake-up and SIP registration. It does not create a callable SIP call; use a real incoming call to test answering.": "此操作只验证推送唤醒和 SIP 注册，不会创建可接通的 SIP 来电；测试接听请使用真实来电。"
 }

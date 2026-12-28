@@ -648,5 +648,10 @@
   "Select UDP or TCP.": "UDP veya TCP seçin.",
   "Save a complete YakPhone push configuration before sending a test push.": "Test bildirimi göndermeden önce eksiksiz bir YakPhone push yapılandırması kaydedin.",
   "Could not reach the YakPhone push service.": "YakPhone push hizmetine ulaşılamadı.",
-  "The YakPhone push service rejected the test notification.": "YakPhone push hizmeti test bildirimini reddetti."
+  "The YakPhone push service rejected the test notification.": "YakPhone push hizmeti test bildirimini reddetti.",
+  "Send wake test": "Uyandırma testi gönder",
+  "Sending wake test…": "Uyandırma testi gönderiliyor…",
+  "Wake test accepted. Answering still requires a real incoming call.": "Uyandırma testi kabul edildi. Yanıtlamak için yine de gerçek bir gelen arama gerekir.",
+  "Save a complete YakPhone push configuration before sending a wake test.": "Uyandırma testi göndermeden önce eksiksiz bir YakPhone push yapılandırması kaydedin.",
+  "This only verifies push wake-up and SIP registration. It does not create a callable SIP call; use a real incoming call to test answering.": "Bu işlem yalnızca push uyandırmasını ve SIP kaydını doğrular. Yanıtlanabilir bir SIP araması oluşturmaz; yanıtlamayı test etmek için gerçek bir gelen arama kullanın."
 }

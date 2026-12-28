@@ -50,7 +50,7 @@ var errors = {
     yak_development_keys_required:_('Development builds require APNs signing keys already configured on the device.'),
     yak_push_unavailable:_('The YakPhone push configuration could not be saved.'),
     yak_push_restart_failed:_('The YakPhone push service did not restart. The previous configuration was restored.'),
-    yak_push_not_configured:_('Save a complete YakPhone push configuration before sending a test push.'),
+    yak_push_not_configured:_('Save a complete YakPhone push configuration before sending a wake test.'),
     yak_push_failed:_('Could not reach the YakPhone push service.'),
     yak_push_rejected:_('The YakPhone push service rejected the test notification.'),
     gateway_restart_failed:_('The gateway did not restart. Check the service and try again.')
@@ -216,7 +216,7 @@ return view.extend({
             var lastStatus=null,bindingTimer=null,bindingBusy=false,bindingRemaining=0,saveBinding=null;
             var saveButton=button(_('Save and enable'),function(){return runPush('save');},true);
             var disableButton=button(_('Disable push'),function(){return runPush('clear');});
-            var testButton=button(_('Send test push'),function(){return runTest();});
+            var testButton=button(_('Send wake test'),function(){return runTest();});
             var regenerateButton=button(_('Generate again'),function(){return generateBinding();});
             var closeButton=button(_('Close'),function(){clearBindingTimer();self.binding=null;ui.hideModal();},true);
             disableButton.disabled=true;testButton.disabled=true;
@@ -317,10 +317,10 @@ return view.extend({
             function runTest() {
                 if(self.working||bindingBusy)return;
                 dom.content(actionError,[]);self.working=true;saveButton.disabled=true;disableButton.disabled=true;testButton.disabled=true;closeButton.disabled=true;transport.disabled=true;regenerateButton.disabled=true;if(accountPicker)accountPicker.disabled=true;
-                dom.content(pushStatus,[E('span',{class:'spinning'}),_('Sending test push…')]);
+                dom.content(pushStatus,[E('span',{class:'spinning'}),_('Sending wake test…')]);
                 return methods.yakPushTest().then(checked).then(function(){
                     self.working=false;restorePushButtons();closeButton.disabled=false;transport.disabled=false;regenerateButton.disabled=false;if(accountPicker)accountPicker.disabled=false;
-                    renderStatus(lastStatus);self.notify(_('The self-hosted service accepted the test notification.'));
+                    renderStatus(lastStatus);self.notify(_('Wake test accepted. Answering still requires a real incoming call.'));
                 }).catch(function(err){
                     self.working=false;restorePushButtons();closeButton.disabled=false;transport.disabled=false;regenerateButton.disabled=false;if(accountPicker)accountPicker.disabled=false;
                     renderStatus(lastStatus);
@@ -348,6 +348,7 @@ return view.extend({
                     field(_('Push configuration JSON'),payloadNode,_('Existing tokens and push secrets are never shown again.')),
                     E('p',{class:'e5sip-muted'},_('Saving or disabling push restarts the SIP gateway. Active calls may end.')),
                     E('div',{class:'e5sip-actions'},[saveButton,disableButton,testButton]),
+                    E('p',{class:'e5sip-muted'},_('This only verifies push wake-up and SIP registration. It does not create a callable SIP call; use a real incoming call to test answering.')),
                     actionError
                 ])
             ]),E('div',{class:'e5sip-dialog-footer'},[regenerateButton,closeButton])]);
