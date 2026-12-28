@@ -62,9 +62,9 @@ def portable_audio_tests():
     destination.mkdir(parents=True)
     state={'task':task,'state':'running','hardware_tested':False,'linux_runtime_executed':False}
     with (destination/'command.log').open('wb') as log:
-        def command(argv,env=None):
+        def command(argv,env=None,cwd=None):
             log.write(('RUN '+str(argv)+'\n').encode());log.flush()
-            subprocess.run(argv,cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,check=True)
+            subprocess.run(argv,cwd=cwd or ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,check=True)
         try:
             tags=['-tags=proaudio_offline'] if os.name=='nt' else []
             command(['go','test','-mod=vendor',*tags,'-v','./internal/proaudio'])
@@ -245,6 +245,12 @@ def main():
                 command(['go','build','-trimpath','-ldflags=-s -w','-o',str(binary),'./cmd/'+name],env)
                 head=binary.read_bytes()[:64]
                 if head[:6]!=b'\x7fELF\x02\x01' or struct.unpack_from('<H',head,18)[0]!=183:raise ValueError('Expected aarch64 ELF')
+                ypdir=ROOT/'third_party/yakphone-push/go'
+                ypbin=native/'yakphone-push-server'
+                if (ypdir/'go.mod').is_file():
+                    command(['go','build','-trimpath','-ldflags=-s -w','-o',str(ypbin),'./server'],go_environment(CGO_ENABLED='0',GOOS='linux',GOARCH='arm64',GOWORK='off'),cwd=ypdir)
+                    yphead=ypbin.read_bytes()[:64]
+                    if yphead[:6]!=b'\x7fELF\x02\x01' or struct.unpack_from('<H',yphead,18)[0]!=183:raise ValueError('Expected aarch64 ELF for yakphone-push')
                 if source_inputs()!=before:raise ValueError('Sources changed while building')
                 destination=ROOT/'out/diagnostics'/task;destination.mkdir(parents=True)
                 shutil.copy2(binary,destination/binary.name)
@@ -297,6 +303,7 @@ def main():
                         'firmware_changes_required':False,'temporary_uploads_required':False}
                 files['usr/sbin/e5-sip-gateway']=binary.read_bytes()
                 files['usr/libexec/e5-sip-mu300-audio']=(ROOT/'tools/mu300_audio_runtime.py').read_bytes()
+                if ypbin.is_file():files['usr/libexec/yakphone-push/yakphone-server']=ypbin.read_bytes()
                 if args.apk:
                     module=runpy.run_path(str(ROOT/'tools/mu300_audio.py'))
                     result=module['build'](WORK,command,args.mu300_module_profile)

@@ -209,6 +209,13 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	pushCfg, pushErr := loadPushConfig(filepath.Join(filepath.Dir(*path), "push.json"))
+	if pushErr != nil {
+		log.Printf("push_config_invalid: %v", pushErr)
+	} else if pushCfg.Enabled && pushCfg.URL != "" {
+		srv.Push = pushCfg.pushCall
+		log.Printf("incoming push enabled: %s", pushCfg.URL)
+	}
 	book, bookErr := phonebook.Open(filepath.Join(filepath.Dir(*path), "phonebook.json"))
 	if bookErr != nil {
 		log.Print("phonebook_unavailable: contacts/history storage could not be opened; calls remain enabled")

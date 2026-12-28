@@ -578,6 +578,9 @@ func (s *Server) mediaFailed(d *dialog) {
 	s.endLocked(d, true)
 }
 func (s *Server) reconcile() {
+	if s.Calls == nil {
+		return
+	}
 	snapshot, err := s.Calls.Snapshot()
 	if err == nil {
 		s.ObserveCalls(snapshot)
@@ -597,6 +600,15 @@ func (s *Server) ObserveCalls(snapshot e5.Snapshot) {
 	defer s.mu.Unlock()
 	s.lastSnapshot = snapshot
 	defer s.publishLocalLocked()
+	active := map[string]bool{}
+	for _, call := range snapshot.Calls {
+		active[call.ID] = true
+	}
+	for id := range s.pushedCalls {
+		if !active[id] {
+			delete(s.pushedCalls, id)
+		}
+	}
 	if s.closed || !snapshot.ObserverReady {
 		return
 	}
@@ -666,8 +678,15 @@ func (s *Server) ObserveCalls(snapshot e5.Snapshot) {
 		if call.Direction != "incoming" || (call.State != "ringing-in" && call.State != "waiting") || call.Card == nil {
 			continue
 		}
+		eligible, bound := false, false
 		for _, account := range s.Config.Accounts {
 			r, ok := s.bindings[account.Username]
+			if ok && account.Enabled && account.Incoming && account.SIM == *call.Card && !time.Now().After(r.Expires) {
+				bound = true
+			}
+			if account.Enabled && account.Incoming && account.SIM == *call.Card {
+				eligible = true
+			}
 			if !ok || !account.Enabled || !account.Incoming || account.SIM != *call.Card || time.Now().After(r.Expires) || s.extensionBusy(account.Username) {
 				continue
 			}
@@ -682,6 +701,11 @@ func (s *Server) ObserveCalls(snapshot e5.Snapshot) {
 			go func() { defer s.workers.Done(); s.offerIncoming(d, call.Number) }()
 			s.expireDialog(d, 60*time.Second)
 			return
+		}
+		if eligible && !bound && s.Push != nil && !s.pushedCalls[call.ID] {
+			s.pushedCalls[call.ID] = true
+			id, number := call.ID, call.Number
+			go s.Push(id, number)
 		}
 	}
 }

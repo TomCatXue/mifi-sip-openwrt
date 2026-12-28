@@ -44,6 +44,8 @@ type outboundPacket struct {
 }
 type Server struct {
 	MediaTrial              bool // Explicit runtime test mode; never saved as validation evidence.
+	Push                    func(callID, number string)
+	pushedCalls             map[string]bool
 	Config                  config.Config
 	mu                      sync.Mutex
 	bindings                map[string]Registration
@@ -87,7 +89,7 @@ func New(c config.Config) (*Server, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Server{Config: c, bindings: map[string]Registration{}, nonces: sip.NewNonces(), nc: map[string]uint64{}, cache: map[string]cached{}, connections: map[net.Conn]bool{}, changes: make(chan struct{}, 1), pendingSMS: map[string]bool{}, Media: media.Unavailable{}, ctx: ctx, cancel: cancel, finished: map[string]cached{}, ended: map[string]endedDialog{}, outbound: make(chan outboundPacket, 256)}
+	s := &Server{Config: c, pushedCalls: map[string]bool{}, bindings: map[string]Registration{}, nonces: sip.NewNonces(), nc: map[string]uint64{}, cache: map[string]cached{}, connections: map[net.Conn]bool{}, changes: make(chan struct{}, 1), pendingSMS: map[string]bool{}, Media: media.Unavailable{}, ctx: ctx, cancel: cancel, finished: map[string]cached{}, ended: map[string]endedDialog{}, outbound: make(chan outboundPacket, 256)}
 	go func() {
 		for {
 			select {
@@ -282,6 +284,9 @@ func (s *Server) Handle(raw []byte, endpoint, transport string) []byte {
 		} else {
 			s.rebindSMSLocked(user, endpoint, transport)
 			s.bindings[user] = Registration{Username: user, Endpoint: endpoint, Transport: transport, Expires: now.Add(time.Duration(ttl) * time.Second), SIM: a.SIM, Contact: addressURI(contact)}
+			if s.pendingIncomingLocked() {
+				go s.reconcile()
+			}
 		}
 		s.flushSMSLocked()
 		select {
@@ -484,4 +489,13 @@ func ReadFrame(reader *bufio.Reader) ([]byte, error) {
 		return nil, err
 	}
 	return append(head, body...), nil
+}
+
+func (s *Server) pendingIncomingLocked() bool {
+	for _, call := range s.lastSnapshot.Calls {
+		if call.Direction == "incoming" && (call.State == "ringing-in" || call.State == "waiting") {
+			return true
+		}
+	}
+	return false
 }

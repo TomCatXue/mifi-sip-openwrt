@@ -79,7 +79,7 @@ def payload(files):
     return selected
 
 def file_mode(name):
-    return 0o755 if name=='usr/sbin/e5-sip-gateway' or name.startswith(('etc/init.d/','etc/uci-defaults/','usr/libexec/rpcd/','www/cgi-bin/')) else 0o644
+    return 0o755 if name=='usr/sbin/e5-sip-gateway' or name.startswith(('etc/init.d/','etc/uci-defaults/','usr/libexec/rpcd/','www/cgi-bin/','usr/libexec/yakphone-push/')) else 0o644
 
 def build(files,destination,command,*,sdk_volume,builder_image):
     # Names are passed as argv, not shell fragments. Only the installed,
