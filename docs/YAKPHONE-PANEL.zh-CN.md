@@ -199,3 +199,23 @@ GitHub Actions Run `52337843427` 构建 r32 成功，Release 为
 YakPhone Push 同步转发的 APNs 请求返回 2xx；`pro-sms-delivery.json` 显示
 `Last=12`、`Pending=[]`，确认 APNs 成功后没有回退到 SIP `MESSAGE`。用户侧
 确认该测试短信恰好弹出一次通知，r31 的短信静默回归已闭环。
+
+## 来电韧性、测试推送与二维码增强（2026-12-29，r33）
+
+- 来电推送不再因残留的旧 SIP 注册绑定而跳过；同一蜂窝呼叫只推送一次，观察器
+  暂时不可用也不会清空推送去重状态。
+- 客户端在响铃期间首次注册或更换端点/传输协议时，网关取消旧 INVITE，向新地址
+  重新发送 INVITE；客户端应答后更新 RTP peer 地址与旧地址过滤。
+- SIP `486/603` 拒接会调用蜂窝后端的 `RejectIncoming`，并抑制同一条已拒接呼叫
+  被重新投递；新的蜂窝来电不受影响。
+- YakPhone 账号 JSON 补齐 28 个字段；二维码支持 UDP/TCP 切换，90 秒后自动隐藏
+  并清空 JSON，可点击“重新生成”。新增“发送测试推送”按钮和 `yak_push_test` RPC。
+
+GitHub Actions Run `52362412719` 构建 r33 成功，Release 为
+`mu300-apk-52362412719`，产物 `e5-sip-gateway-0.4.0-r33.apk`
+（18,327,543 B，SHA-256
+`95dee4ef49d5c9ce8da8659901221f48733a2633430b6d14e0b0ace12d60316b`），
+与 Release API digest 一致。F50 已由 r32 升级至 r33，升级前后四份运行配置
+SHA-256 全部保持不变；网关、音频、语音与 YakPhone Push `/healthz` 正常。
+实机调用 `yak_provision` 验证 TCP 模式成功，返回 28 个账号字段；真实蜂窝来电
+重注册/拒接及测试推送按钮仍需后续实机复验。
