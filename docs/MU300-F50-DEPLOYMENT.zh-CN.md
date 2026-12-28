@@ -36,6 +36,14 @@
 5. host `apk` 工具：Alpine `apk-tools-static 3.0.15`（aarch64）放入 docker volume `e5-openwrt-src` 的 `/sdk/openwrt/staging_dir/host/bin/apk`
 6. `E5_SIP_MU300_ONLY=1 python3 tools/build.py --apk --mu300-module-profile 6.18 --mu300-dsp build-inputs/agdsp.bin`
 
+### 发布说明
+
+workflow 的 `MU300_KERNEL_VERSION`、`MU300_MODULE_PROFILE` 与
+`MU300_OPENWRT_VERSION` 是构建和 Release 说明共用的单一来源。每次
+`mu300-apk-<run_id>` Release 都由 `tools/release_notes.py` 生成说明，固定列出
+APK 版本、**MU300 内核版本**、OpenWrt 目标、提交范围、APK SHA-256、安装命令，
+并按“修复／新增功能／其他变更”列出相对上一版 APK 的提交及正文细节。
+
 ### fork 上的 MU300-only 改动
 
 | 文件 | 改动 |

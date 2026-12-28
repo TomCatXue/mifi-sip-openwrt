@@ -12,6 +12,11 @@ concurrency:
   group: mu300-apk-build
   cancel-in-progress: false
 
+env:
+  MU300_KERNEL_VERSION: 6.18.54
+  MU300_MODULE_PROFILE: '6.18'
+  MU300_OPENWRT_VERSION: '25.12.5'
+
 jobs:
   build:
     runs-on: ubuntu-24.04-arm
@@ -21,6 +26,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Checkout mu300-linux
         uses: actions/checkout@v4
@@ -35,26 +41,30 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Build MU300 kernel 6.18.54
+      - name: Build MU300 kernel ${{ env.MU300_KERNEL_VERSION }}
         run: |
           docker build -t mu300-mainline-build mu300-linux/upstream
           docker volume create mu300-mainline-clean-tf-7-2
-          docker run --rm -e KV=6.18.54 -e OUTDIR=out-6.18.54 \
+          docker run --rm -e KV="${{ env.MU300_KERNEL_VERSION }}" \
+            -e OUTDIR="out-${{ env.MU300_KERNEL_VERSION }}" \
             -v mu300-mainline-clean-tf-7-2:/src \
             -v "$PWD/mu300-linux/upstream":/work \
             mu300-mainline-build bash /work/build.sh
-          docker run --rm -e KV=6.18.54 -e OUTDIR=out-6.18.54 \
+          docker run --rm -e KV="${{ env.MU300_KERNEL_VERSION }}" \
+            -e OUTDIR="out-${{ env.MU300_KERNEL_VERSION }}" \
             -v mu300-mainline-clean-tf-7-2:/src \
             -v "$PWD/mu300-linux/upstream":/work \
             mu300-mainline-build bash /work/build-modules.sh
 
       - name: Prepare kernel artifacts
         run: |
-          mkdir -p build-work/kernels/mu300-6.18.54
-          cp mu300-linux/upstream/out-6.18.54/Image build-work/kernels/mu300-6.18.54/Image
+          out="out-${{ env.MU300_KERNEL_VERSION }}"
+          artifacts="build-work/kernels/mu300-${{ env.MU300_KERNEL_VERSION }}"
+          mkdir -p "$artifacts"
+          cp "mu300-linux/upstream/$out/Image" "$artifacts/Image"
           docker run --rm -v mu300-mainline-clean-tf-7-2:/src:ro mu300-mainline-build \
-            cat /src/out-6.18.54/.config > build-work/kernels/mu300-6.18.54/kernel.config
-          ls -la build-work/kernels/mu300-6.18.54/
+            cat "/src/$out/.config" > "$artifacts/kernel.config"
+          ls -la "$artifacts/"
 
       - name: Setup host apk tool
         run: |
@@ -71,7 +81,9 @@ jobs:
           E5_SIP_MU300_ONLY: '1'
           OPENWRT_BUILD_WORKSPACE: ${{ github.workspace }}/build-work
         run: |
-          python3 tools/build.py --apk --mu300-module-profile 6.18 --mu300-dsp build-inputs/agdsp.bin
+          python3 tools/build.py --apk \
+            --mu300-module-profile "${{ env.MU300_MODULE_PROFILE }}" \
+            --mu300-dsp build-inputs/agdsp.bin
 
       - name: Show build log on failure
         if: failure()
@@ -93,12 +105,44 @@ jobs:
           path: ${{ steps.out.outputs.dir }}/*.apk
           if-no-files-found: error
 
+      - name: Prepare release notes
+        id: notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          apk=$(find "${{ steps.out.outputs.dir }}" -maxdepth 1 -type f -name '*.apk' -print -quit)
+          test -n "$apk"
+          previous=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq \
+            '[.[] | select(.draft == false and .prerelease == true and (.tag_name | startswith("mu300-apk-")))] | sort_by(.created_at) | last | .target_commitish')
+          args=(
+            --apk "$apk"
+            --kernel-version "${{ env.MU300_KERNEL_VERSION }}"
+            --module-profile "${{ env.MU300_MODULE_PROFILE }}"
+            --openwrt-version "${{ env.MU300_OPENWRT_VERSION }}"
+            --dsp agdsp.bin
+            --commit "$GITHUB_SHA"
+            --repo "$GH_REPO"
+            --output "$RUNNER_TEMP/release-notes.md"
+          )
+          if [[ -n "$previous" && "$previous" != "null" ]]; then
+            args+=(--previous-commit "$previous")
+          fi
+          python3 tools/release_notes.py "${args[@]}"
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+
       - name: Publish prerelease
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag=mu300-apk-${{ github.run_id }}
-          gh release create "$tag" "${{ steps.out.outputs.dir }}"/*.apk \
-            --target "$GITHUB_SHA" --title "MU300 SIP APK ${{ github.run_id }}" --prerelease \
-            --notes "MU300-only build (6.18.54 kernel, agdsp.bin bundled); not validated on device."
+          apk="${{ steps.notes.outputs.apk }}"
+          version=$(basename "$apk" .apk)
+          version=${version#e5-sip-gateway-}
+          gh release create "$tag" "$apk" \
+            --target "$GITHUB_SHA" \
+            --title "MU300 SIP APK ${version} · 内核 ${{ env.MU300_KERNEL_VERSION }}" \
+            --prerelease \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
