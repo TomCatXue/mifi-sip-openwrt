@@ -91,4 +91,26 @@ endpoint。`development` 只能沿用设备上已存在的 APNs 签名密钥字�
 离线测试覆盖二维码 JSON/PNG、禁用账号或网关拒绝生成、推送字段校验、保留
 已有 API key/展示字段、文件权限、脱敏查询、开发环境签名键边界、重启失败回滚、
 幂等停用以及 LuCI 平台切换、复制 JSON 和错误保留输入。真实 YakPhone 扫码
-与自建推送送达仍需在设备安装新 APK 后确认。
+与自建推送送达仍需在手机端确认。
+
+## 实机部署记录（2026-12-28）
+
+- GitHub Actions Run `52298149029` 构建成功，Release 为
+  `mu300-apk-52298149029`，产物 `e5-sip-gateway-0.4.0-r30.apk`
+  （18,311,333 B，SHA-256
+  `d9f3f639466296b68d3040371b07eb0acdaa1aa95029c1a7365a13ca52ead799`），
+  与 GitHub Release API 返回的 asset digest 一致。
+- F50 已由 r29 升级至 r30；升级前后 `/etc/e5-sip/config.json`、
+  `/etc/e5-sip/push.json`、`/etc/yakphone-push/config.yml` 与
+  `server.yml` 的 SHA-256 全部保持不变。
+- 设备实测 `yak_provision`：返回 `yakphone.sip-account` v1、`192.168.77.1:5060`、
+  UDP、PCMU、300 秒及有效 PNG；JSON 中账号凭据与网关配置一致（未输出凭据）。
+- 设备实测 `yak_push_get`：`configured/enabled/running=true`、`production`、
+  令牌尾号与 `has_push_secret=true`；`ubus` 与四个 RPC 名称均可见。
+- 使用当前已生效配置执行一次幂等 `yak_push_save`：令牌、通知令牌、32 字节
+  push secret、API key、环境与启用状态全部保留；三个运行文件权限均为 `0600`，
+  `/etc/yakphone-push` 为 `0700`，`/healthz` 返回 `{"ok":true}`，网关随后恢复
+  `running=true` 且音频/语音就绪。
+- r30 静态 JS 与带摘要参数的 CSS 已由 LuCI 正常提供；自动浏览器会话登录因
+  当前管理账号凭据与先前提供的不一致而未完成，页面交互已由
+  Playwright DOM 测试覆盖，手机实扫二维码与推送送达仍待用户复验。
